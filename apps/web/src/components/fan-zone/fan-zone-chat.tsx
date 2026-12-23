@@ -194,14 +194,25 @@ export function FanZoneChat({
           : "flex h-[calc(100dvh-16rem)] min-h-[420px] max-h-[680px] flex-col rounded-xl border border-border bg-card"
       }
     >
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div>
-          <h2 className="text-sm font-semibold text-foreground">Fan Zone</h2>
-          <p className="text-[11px] text-text-subtle">
-            {isRealMode ? "Live moderated chat · persisted" : "Preview mode · local messages only"}
-          </p>
+      <div className="flex items-center justify-between border-b border-border bg-surface-raised/60 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/chat-bubble-dynamic-color.png"
+            alt=""
+            aria-hidden="true"
+            className="size-7 shrink-0 object-contain"
+          />
+          <div>
+            <h2 className="text-sm font-semibold text-foreground">Fan Zone</h2>
+            <p className="text-[11px] text-text-subtle">
+              {isRealMode ? "Live moderated chat · persisted" : "Preview mode · local messages only"}
+            </p>
+          </div>
         </div>
-        <span className="text-[11px] font-medium text-muted-foreground">5 msgs / 10s</span>
+        <span className="rounded-full bg-background/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground tabular-stats">
+          5 msgs / 10s
+        </span>
       </div>
 
       <div className="relative flex-1 overflow-hidden">

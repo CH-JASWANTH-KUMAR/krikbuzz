@@ -81,7 +81,7 @@ export function LiveMatchProvider({
   matchId: string;
   children: React.ReactNode;
 }) {
-  const { setPreviewStatus } = useConnectionStatus();
+  const { setPreviewStatus, setLastSeq: setGlobalLastSeq } = useConnectionStatus();
   const [apiMatch, setApiMatch] = React.useState<ApiMatchRecord | null>(null);
   const [balls, setBalls] = React.useState<ApiBallRecord[]>([]);
   const [chatEvents, setChatEvents] = React.useState<ApiChatRecord[]>([]);
@@ -208,6 +208,12 @@ export function LiveMatchProvider({
   React.useEffect(() => {
     setPreviewStatus(IS_DEMO_MODE ? "preview" : status);
   }, [status, setPreviewStatus]);
+
+  React.useEffect(() => {
+    if (!IS_DEMO_MODE) {
+      setGlobalLastSeq(Math.max(latestLoadedSeq, lastSeq));
+    }
+  }, [latestLoadedSeq, lastSeq, setGlobalLastSeq]);
 
   const match = React.useMemo<MatchDetail | null>(() => {
     if (IS_DEMO_MODE) return getSampleMatchById(matchId) ?? null;

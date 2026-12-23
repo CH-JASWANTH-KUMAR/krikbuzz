@@ -22,7 +22,7 @@ const STATUS_META: Record<
     short: "Conn",
     dotClass: "bg-accent animate-pulse",
     badgeClass: "border-accent/35 bg-surface-raised text-foreground",
-    description: "Connecting to live match WebSocket.",
+    description: "Checking API and live match WebSocket.",
   },
   live: {
     label: "Live",
@@ -57,7 +57,7 @@ const STATUS_META: Record<
     short: "Error",
     dotClass: "bg-danger",
     badgeClass: "border-danger/40 bg-danger-surface text-foreground",
-    description: "Unable to reach the live match server.",
+    description: "Unable to reach the Krikbuzz API server.",
   },
 };
 
@@ -88,7 +88,9 @@ export function ConnectionIndicator({ compact = false }: { compact?: boolean }) 
       </TooltipTrigger>
       <TooltipContent side="bottom" className="max-w-xs border-border bg-popover text-popover-foreground">
         <p className="text-xs font-medium">{meta.description}</p>
-        <p className="mt-1 text-xs text-muted-foreground tabular-stats">Sample seq: #{lastSeq}</p>
+        {status !== "preview" && lastSeq > 0 ? (
+          <p className="mt-1 text-xs text-muted-foreground tabular-stats">Last synced seq: #{lastSeq}</p>
+        ) : null}
       </TooltipContent>
     </Tooltip>
   );

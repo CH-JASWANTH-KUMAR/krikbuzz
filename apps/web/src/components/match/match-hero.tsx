@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Badge } from "@/components/ui/badge";
 import { BallPill } from "@/components/match/ball-pill";
+import { IS_DEMO_MODE } from "@/lib/config";
 import { formatOvers, formatRunRate } from "@/lib/formatters/cricket";
 import type { MatchDetail } from "@/lib/mocks/types";
 
@@ -35,8 +36,8 @@ export function MatchHero({ match, heroRef }: MatchHeroProps) {
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         gsap.fromTo(
           "[data-score-readout]",
-          { y: 6, opacity: 0.82 },
-          { y: 0, opacity: 1, duration: 0.24, ease: "power2.out", overwrite: "auto" },
+          { y: 6, opacity: 0.85 },
+          { y: 0, opacity: 1, duration: 0.28, ease: "power2.out", overwrite: "auto" },
         );
       });
       return () => mm.revert();
@@ -54,18 +55,25 @@ export function MatchHero({ match, heroRef }: MatchHeroProps) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge className="gap-1.5 border-transparent bg-danger-solid px-2.5 py-0.5 text-[11px] font-semibold text-white">
             <span className="size-1.5 rounded-full bg-white animate-live-dot" aria-hidden="true" />
-            {match.status === "live" ? "LIVE DEMO" : match.status.toUpperCase()}
+            {match.status === "live"
+              ? IS_DEMO_MODE
+                ? "LIVE DEMO"
+                : "LIVE"
+              : match.status.toUpperCase()}
           </Badge>
           <span className="text-xs font-medium text-foreground/90">{match.series}</span>
         </div>
-        <span className="text-xs font-medium text-foreground/80">Sample fixture · {match.venue}</span>
+        <span className="text-xs font-medium text-foreground/80">
+          {IS_DEMO_MODE ? `Sample fixture · ${match.venue}` : match.venue}
+        </span>
       </div>
 
       <div className="mt-4 grid gap-5 md:grid-cols-[1fr_auto] md:items-end">
         <div>
           {firstInnings && match.currentInnings === 2 && (
             <p className="text-sm font-medium text-foreground/80 tabular-stats">
-              {firstInnings.teamCode} {firstInnings.runs}/{firstInnings.wickets} ({formatOvers(firstInnings.legalBalls)} ov)
+              {firstInnings.teamCode} {firstInnings.runs}/{firstInnings.wickets} (
+              {formatOvers(firstInnings.legalBalls)} ov)
             </p>
           )}
 
@@ -87,7 +95,7 @@ export function MatchHero({ match, heroRef }: MatchHeroProps) {
           <p className="mt-2.5 text-sm font-semibold text-foreground">{match.statusNote}</p>
         </div>
 
-        <div className="flex flex-wrap gap-3 rounded-xl bg-background/45 px-4 py-3 backdrop-blur-sm">
+        <div className="flex flex-wrap gap-3 rounded-xl border border-white/10 bg-background/50 px-4 py-3 backdrop-blur-sm">
           <div>
             <p className="text-[11px] font-medium text-muted-foreground">CRR</p>
             <p className="font-score text-2xl leading-tight font-bold text-foreground tabular-stats">

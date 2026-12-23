@@ -106,6 +106,18 @@ export class InMemoryRepository implements KrikbuzzRepository {
     return Promise.resolve(demo);
   }
 
+  updateMatchState(
+    matchId: string,
+    patch: { currentInnings?: 1 | 2; target?: number | null; status?: MatchRecord["status"] },
+  ): Promise<MatchRecord> {
+    const match = this.matches.get(matchId);
+    if (!match) return Promise.reject(new NotFoundError(`Match ${matchId} not found`));
+    if (patch.currentInnings !== undefined) match.currentInnings = patch.currentInnings;
+    if (patch.target !== undefined) match.target = patch.target;
+    if (patch.status !== undefined) match.status = patch.status;
+    return Promise.resolve({ ...match });
+  }
+
   getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]> {
     const list = this.balls.get(matchId) ?? [];
     return Promise.resolve(list.filter((b) => b.seq > sinceSeq).sort((a, b) => a.seq - b.seq));

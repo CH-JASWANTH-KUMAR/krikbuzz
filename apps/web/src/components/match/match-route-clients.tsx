@@ -63,7 +63,7 @@ export function LeaderboardClient() {
   const query = useLeaderboard(matchId);
 
   if (IS_DEMO_MODE) {
-    return <LeaderboardTable entries={SAMPLE_LEADERBOARD} />;
+    return <LeaderboardTable entries={SAMPLE_LEADERBOARD} isSample />;
   }
 
   if (isLoading || query.isLoading) {

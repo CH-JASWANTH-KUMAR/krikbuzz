@@ -70,6 +70,10 @@ export interface KrikbuzzRepository {
   listMatches(): Promise<MatchRecord[]>;
   getMatchById(matchId: string): Promise<MatchRecord | null>;
   ensureDemoMatch(): Promise<MatchRecord>;
+  updateMatchState(
+    matchId: string,
+    patch: { currentInnings?: 1 | 2; target?: number | null; status?: MatchStatus },
+  ): Promise<MatchRecord>;
   getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]>;
   appendDelivery(matchId: string, input: DeliveryInput): Promise<{ ball: PersistedBall; match: MatchRecord }>;
   updateBallCommentary(matchId: string, seq: number, commentary: string): Promise<void>;

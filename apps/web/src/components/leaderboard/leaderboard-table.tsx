@@ -21,7 +21,13 @@ function initials(name: string) {
     .join("");
 }
 
-export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
+export function LeaderboardTable({
+  entries,
+  isSample = false,
+}: {
+  entries: LeaderboardEntry[];
+  isSample?: boolean;
+}) {
   if (entries.length === 0) {
     return (
       <EmptyState
@@ -32,12 +38,53 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
     );
   }
 
+  const topThree = entries.slice(0, 3);
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
+      {topThree.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {topThree.map((entry) => (
+            <div
+              key={`podium-${entry.userId}`}
+              className={cn(
+                "flex items-center gap-3 rounded-xl border p-4",
+                entry.rank === 1
+                  ? "border-warning/45 bg-warning-surface/50"
+                  : "border-border bg-card",
+              )}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  entry.rank === 1
+                    ? "/icons/trophy-dynamic-color.png"
+                    : "/icons/medal-dynamic-color.png"
+                }
+                alt=""
+                aria-hidden="true"
+                className="size-10 shrink-0 object-contain"
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-muted-foreground tabular-stats">
+                  Rank #{entry.rank}
+                </p>
+                <p className="truncate text-sm font-semibold text-foreground">{entry.name}</p>
+                <p className="font-score text-xl font-bold text-foreground tabular-stats">
+                  {entry.points} pts
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center justify-between border-b border-border bg-surface-raised/60 px-4 py-3">
           <h2 className="text-sm font-semibold text-foreground">Match Leaderboard</h2>
-          <span className="text-xs text-text-subtle">Sample standings</span>
+          <span className="text-xs text-text-subtle">
+            {isSample ? "Sample standings" : "Live prediction rankings"}
+          </span>
         </div>
 
         <Table>
@@ -110,9 +157,7 @@ export function LeaderboardTable({ entries }: { entries: LeaderboardEntry[] }) {
                       </AvatarFallback>
                     </Avatar>
                     <div>
-                      <p className="text-sm font-semibold text-foreground">
-                        {entry.name}
-                      </p>
+                      <p className="text-sm font-semibold text-foreground">{entry.name}</p>
                       <p className="text-xs text-muted-foreground sm:hidden tabular-stats">
                         {entry.exactCount} exact · {entry.predictionsCount} played
                       </p>

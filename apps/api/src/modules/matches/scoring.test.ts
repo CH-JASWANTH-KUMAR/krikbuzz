@@ -6,6 +6,7 @@ import {
   deriveInningsScore,
   deriveTopScorer,
   formatOversFromLegalBalls,
+  isInningsComplete,
   isLegalDelivery,
   scorePredictionBucket,
   type PersistedBall,
@@ -110,5 +111,51 @@ describe("cricket scoring engine", () => {
     expect(scorePredictionBucket("6-10", "11+")).toBe(3);
     expect(scorePredictionBucket("0-5", "11+")).toBe(0);
     expect(scorePredictionBucket("11+", "0-5")).toBe(0);
+  });
+
+  it("completes innings accurately on 10 wickets, 20 overs, or target reached", () => {
+    expect(
+      isInningsComplete({
+        inningsNumber: 1,
+        runs: 142,
+        wickets: 9,
+        legalBalls: 119,
+        oversPerInnings: 20,
+        target: null,
+      }),
+    ).toEqual({ complete: false, reason: null });
+
+    expect(
+      isInningsComplete({
+        inningsNumber: 1,
+        runs: 150,
+        wickets: 10,
+        legalBalls: 88,
+        oversPerInnings: 20,
+        target: null,
+      }),
+    ).toEqual({ complete: true, reason: "all_out" });
+
+    expect(
+      isInningsComplete({
+        inningsNumber: 1,
+        runs: 185,
+        wickets: 4,
+        legalBalls: 120,
+        oversPerInnings: 20,
+        target: null,
+      }),
+    ).toEqual({ complete: true, reason: "overs_complete" });
+
+    expect(
+      isInningsComplete({
+        inningsNumber: 2,
+        runs: 186,
+        wickets: 3,
+        legalBalls: 102,
+        oversPerInnings: 20,
+        target: 186,
+      }),
+    ).toEqual({ complete: true, reason: "target_reached" });
   });
 });

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { AlertCircle, RefreshCw, WifiOff } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw, Terminal, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -80,29 +80,58 @@ export function EmptyState({
 export function ErrorState({
   title = "Unable to load data",
   description,
+  hints,
   onRetry,
 }: {
   title?: string;
   description: string;
+  hints?: string[];
   onRetry?: () => void;
 }) {
   return (
     <div
       role="alert"
-      className="flex flex-col items-start gap-3 rounded-xl border border-danger/30 bg-danger-surface p-4 sm:flex-row sm:items-center sm:justify-between"
+      className="overflow-hidden rounded-2xl border border-danger/35 bg-card"
     >
-      <div className="flex items-start gap-3">
-        <AlertCircle className="mt-0.5 size-5 shrink-0 text-danger" aria-hidden="true" />
-        <div>
-          <p className="text-sm font-semibold text-foreground">{title}</p>
-          <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>
+      <div className="flex flex-col gap-4 bg-danger-surface/80 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-start gap-3.5">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/15 text-danger">
+            <AlertCircle className="size-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="text-base font-semibold text-foreground">{title}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+          </div>
         </div>
+        {onRetry && (
+          <Button
+            size="sm"
+            onClick={onRetry}
+            className="min-h-[40px] shrink-0 bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary-hover"
+          >
+            <RefreshCw className="size-3.5" aria-hidden="true" />
+            Retry connection
+          </Button>
+        )}
       </div>
-      {onRetry && (
-        <Button variant="outline" size="sm" onClick={onRetry} className="shrink-0">
-          <RefreshCw className="size-3.5" aria-hidden="true" />
-          Retry
-        </Button>
+      {hints && hints.length > 0 && (
+        <div className="space-y-2.5 border-t border-border bg-card px-5 py-4">
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+            <Terminal className="size-3.5 text-accent" aria-hidden="true" />
+            Quick checks
+          </p>
+          <ul className="space-y-1.5 text-xs text-muted-foreground">
+            {hints.map((hint) => (
+              <li key={hint} className="flex items-start gap-2">
+                <CheckCircle2
+                  className="mt-0.5 size-3.5 shrink-0 text-text-subtle"
+                  aria-hidden="true"
+                />
+                <span>{hint}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </div>
   );
@@ -117,7 +146,7 @@ export function OfflineBanner({ onRetry }: { onRetry?: () => void }) {
     >
       <span className="flex items-center gap-2">
         <WifiOff className="size-4 shrink-0 text-warning" aria-hidden="true" />
-        <span>Offline — displaying last loaded sample data.</span>
+        <span>Offline — displaying last loaded data.</span>
       </span>
       {onRetry && (
         <Button variant="ghost" size="sm" onClick={onRetry}>

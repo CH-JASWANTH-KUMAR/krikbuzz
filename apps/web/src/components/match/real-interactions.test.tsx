@@ -66,7 +66,9 @@ describe("Real-mode PredictionsPanel", () => {
       <PredictionsPanel predictions={[]} matchId="demo" targetInnings={1} targetOver={3} isRealMode />,
     );
 
-    fireEvent.click(screen.getByRole("radio", { name: /6–10 runs/i }));
+    const radio = screen.getByRole("radio", { name: /6–10 runs/i });
+    await waitFor(() => expect(radio).toBeEnabled());
+    fireEvent.click(radio);
     fireEvent.click(screen.getByRole("button", { name: /lock in prediction/i }));
 
     await waitFor(() => {
@@ -89,7 +91,9 @@ describe("Real-mode PredictionsPanel", () => {
       <PredictionsPanel predictions={[]} matchId="demo" targetInnings={1} targetOver={3} isRealMode />,
     );
 
-    fireEvent.click(screen.getByRole("radio", { name: /11\+ runs/i }));
+    const radio = screen.getByRole("radio", { name: /11\+ runs/i });
+    await waitFor(() => expect(radio).toBeEnabled());
+    fireEvent.click(radio);
     fireEvent.click(screen.getByRole("button", { name: /lock in prediction/i }));
 
     await waitFor(() => {
@@ -131,6 +135,7 @@ describe("Real-mode FanZoneChat", () => {
 
     const box = screen.getByRole("textbox", { name: /chat message/i });
     const btn = screen.getByRole("button", { name: /send message/i });
+    await waitFor(() => expect(box).toBeEnabled());
 
     fireEvent.change(box, { target: { value: "Draft message" } });
     fireEvent.click(btn);
@@ -163,6 +168,7 @@ describe("Real-mode FanZoneChat", () => {
     renderWithProviders(<FanZoneChat matchId="demo" isRealMode initialMessages={[]} />);
 
     const box = screen.getByRole("textbox", { name: /chat message/i });
+    await waitFor(() => expect(box).toBeEnabled());
     fireEvent.change(box, { target: { value: "Great bowling!" } });
     fireEvent.click(screen.getByRole("button", { name: /send message/i }));
 

@@ -4,11 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { CommentaryFeed } from "@/components/commentary/commentary-feed";
-import { PredictionsPanel } from "@/components/predictions/predictions-panel";
+import { PredictionsClient } from "@/components/match/match-route-clients";
 import { PlayerSummary } from "@/components/scoreboard/player-summary";
 import { MatchOverviewSkeleton } from "@/components/states/view-states";
-import { IS_DEMO_MODE } from "@/lib/config";
-import { SAMPLE_PREDICTIONS } from "@/lib/mocks/fixtures";
 import { useLiveMatchContext } from "@/providers/live-match-provider";
 
 export function MatchOverviewClient() {
@@ -22,14 +20,7 @@ export function MatchOverviewClient() {
     <div className="space-y-6">
       <PlayerSummary match={match} />
 
-      <PredictionsPanel
-        predictions={
-          IS_DEMO_MODE
-            ? SAMPLE_PREDICTIONS.filter((p) => p.matchId === match.id || match.id === "demo")
-            : []
-        }
-        compact
-      />
+      <PredictionsClient compact />
 
       <section aria-labelledby="recent-comm-heading" className="space-y-3">
         <div className="flex items-center justify-between gap-2">

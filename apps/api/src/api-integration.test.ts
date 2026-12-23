@@ -125,6 +125,20 @@ describe("API integration (auth, RBAC, predictions, leaderboard, chat, ask)", ()
       .send({ innings: 1, over: 2, bucket: "6-10" });
     expect(created.status).toBe(201);
 
+    // Unauthenticated read of /predictions/me must fail with 401
+    const unauthMine = await request(app).get("/api/matches/demo/predictions/me");
+    expect(unauthMine.status).toBe(401);
+
+    // Authenticated read returns user's persisted prediction
+    const mineBeforeSettle = await request(app)
+      .get("/api/matches/demo/predictions/me")
+      .set("Authorization", `Bearer ${token}`);
+    expect(mineBeforeSettle.status).toBe(200);
+    expect(
+      (mineBeforeSettle.body as { predictions: Array<{ overNumber: number; bucket: string }> })
+        .predictions,
+    ).toEqual([expect.objectContaining({ overNumber: 2, bucket: "6-10" })]);
+
     const dup = await request(app)
       .post("/api/matches/demo/predictions")
       .set("Authorization", `Bearer ${token}`)
@@ -133,6 +147,15 @@ describe("API integration (auth, RBAC, predictions, leaderboard, chat, ask)", ()
 
     // Settle over 2 with 8 runs -> exact match ("6-10") = 10 pts
     await repo.settlePredictionsForOver("demo", 1, 2, 8);
+    const mineAfterSettle = await request(app)
+      .get("/api/matches/demo/predictions/me")
+      .set("Authorization", `Bearer ${token}`);
+    expect(mineAfterSettle.status).toBe(200);
+    expect(
+      (mineAfterSettle.body as { predictions: Array<{ status: string; pointsAwarded: number }> })
+        .predictions[0],
+    ).toMatchObject({ status: "settled", pointsAwarded: 10 });
+
     const board = await request(app).get("/api/matches/demo/leaderboard");
     expect(board.status).toBe(200);
     expect((board.body as { leaderboard: Array<{ points: number }> }).leaderboard[0]?.points).toBe(
@@ -189,6 +212,36 @@ describe("API integration (auth, RBAC, predictions, leaderboard, chat, ask)", ()
       .set("Authorization", `Bearer ${token}`)
       .send({ text: "Message 5" });
     expect(limited.status).toBe(429);
+
+    // Rejected message must never appear in persisted chat history
+    const history = await request(app).get("/api/matches/demo/chat");
+    expect(history.status).toBe(200);
+    const texts = (history.body as { messages: Array<{ text: string }> }).messages.map(
+      (m) => m.text,
+    );
+    expect(texts).not.toContain("this is toxic");
+    expect(texts).toHaveLength(4);
+  });
+
+  it("fails closed with HTTP 503 when AI moderation is not configured", async () => {
+    const env = loadEnv({
+      NODE_ENV: "test",
+      JWT_SECRET: TEST_JWT_SECRET,
+      ALLOW_DEV_MODERATION_FALLBACK: "false",
+    });
+    const app = createApp(env, createLogger("test"), { repo: new InMemoryRepository() });
+    const signup = await request(app).post("/api/auth/signup").send({
+      email: "unavail@example.com",
+      password: "secure-password",
+      name: "Fan",
+    });
+    const token = (signup.body as { token: string }).token;
+    const res = await request(app)
+      .post("/api/matches/demo/chat")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ text: "Hello match!" });
+    expect(res.status).toBe(503);
+    expect((res.body as { error: { code: string } }).error.code).toBe("MODERATION_UNAVAILABLE");
   });
 
   it("grounds Ask the Match answers in stored deliveries and refuses unsupported facts", async () => {

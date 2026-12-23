@@ -196,6 +196,13 @@ export class InMemoryRepository implements KrikbuzzRepository {
     return Promise.resolve(record);
   }
 
+  getUserPredictions(matchId: string, userId: string): Promise<PredictionRecord[]> {
+    const rows = [...this.predictions.values()]
+      .filter((p) => p.matchId === matchId && p.userId === userId)
+      .sort((a, b) => a.inningsNumber - b.inningsNumber || a.overNumber - b.overNumber);
+    return Promise.resolve(rows.map((r) => ({ ...r })));
+  }
+
   lockPredictionsForOver(
     matchId: string,
     inningsNumber: number,

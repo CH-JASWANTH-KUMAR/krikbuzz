@@ -14,6 +14,7 @@ export const API_ENDPOINTS = {
   matchBalls: (matchId: string, since = 0) =>
     `/api/matches/${encodeURIComponent(matchId)}/balls?since=${encodeURIComponent(String(since))}`,
   predictions: (matchId: string) => `/api/matches/${encodeURIComponent(matchId)}/predictions`,
+  myPredictions: (matchId: string) => `/api/matches/${encodeURIComponent(matchId)}/predictions/me`,
   leaderboard: (matchId: string) => `/api/matches/${encodeURIComponent(matchId)}/leaderboard`,
   chat: (matchId: string) => `/api/matches/${encodeURIComponent(matchId)}/chat`,
   ask: (matchId: string) => `/api/matches/${encodeURIComponent(matchId)}/ask`,

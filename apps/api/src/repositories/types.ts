@@ -82,6 +82,7 @@ export interface KrikbuzzRepository {
     overNumber: number;
     bucket: PredictionBucket;
   }): Promise<PredictionRecord>;
+  getUserPredictions(matchId: string, userId: string): Promise<PredictionRecord[]>;
   lockPredictionsForOver(matchId: string, inningsNumber: number, overNumber: number): Promise<number>;
   settlePredictionsForOver(
     matchId: string,

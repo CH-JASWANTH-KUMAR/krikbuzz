@@ -3,15 +3,13 @@
 import * as React from "react";
 import { MessageSquare, Sparkles } from "lucide-react";
 import { AskMatchPanel } from "@/components/ask-match/ask-match-panel";
-import { FanZoneChat } from "@/components/fan-zone/fan-zone-chat";
+import { FanZoneClient } from "@/components/match/match-route-clients";
 import { MatchHero } from "@/components/match/match-hero";
 import { ConnectionIndicator } from "@/components/navigation/connection-indicator";
 import { MatchTabs } from "@/components/navigation/match-tabs";
 import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
 import { EmptyState, ErrorState, HeroSkeleton } from "@/components/states/view-states";
-import { IS_DEMO_MODE } from "@/lib/config";
 import { formatOvers } from "@/lib/formatters/cricket";
-import { SAMPLE_CHAT_MESSAGES } from "@/lib/mocks/fixtures";
 import { useLiveMatchContext } from "@/providers/live-match-provider";
 import { cn } from "@/lib/utils";
 
@@ -130,10 +128,7 @@ export function MatchShell({
             </div>
 
             {railTab === "chat" ? (
-              <FanZoneChat
-                initialMessages={IS_DEMO_MODE ? SAMPLE_CHAT_MESSAGES : []}
-                compact
-              />
+              <FanZoneClient compact />
             ) : (
               <AskMatchPanel match={match} compact />
             )}

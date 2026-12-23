@@ -81,6 +81,12 @@ export const apiClient = {
       { method: "POST", body: JSON.stringify(body) },
       token,
     ),
+  getMyPredictions: (matchId: string, token: string) =>
+    requestJson<{ predictions: ApiPredictionRecord[] }>(
+      API_ENDPOINTS.myPredictions(matchId),
+      { method: "GET" },
+      token,
+    ),
   getLeaderboard: (matchId: string) =>
     requestJson<{ leaderboard: ApiLeaderboardRow[] }>(API_ENDPOINTS.leaderboard(matchId)),
   getChatHistory: (matchId: string) =>

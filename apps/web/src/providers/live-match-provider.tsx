@@ -5,7 +5,13 @@ import { apiClient, ApiError } from "@/lib/api/client";
 import { buildMatchDetailFromApi } from "@/lib/api/mappers";
 import type { ApiBallRecord, ApiChatRecord, ApiLeaderboardRow, ApiMatchRecord } from "@/lib/api/types";
 import { IS_DEMO_MODE } from "@/lib/config";
-import { useLiveMatch, type IncomingBallEvent } from "@/hooks/use-live-match";
+import {
+  useLiveMatch,
+  type IncomingBallEvent,
+  type IncomingCommentaryEvent,
+  type IncomingPredictionLockEvent,
+  type IncomingWsErrorEvent,
+} from "@/hooks/use-live-match";
 import { getSampleMatchById } from "@/lib/mocks/fixtures";
 import type { MatchDetail } from "@/lib/mocks/types";
 import { useConnectionStatus } from "./app-providers";
@@ -15,7 +21,9 @@ interface LiveMatchContextValue {
   match: MatchDetail | null;
   balls: ApiBallRecord[];
   chatEvents: ApiChatRecord[];
+  lockedOvers: Set<string>;
   liveLeaderboard: ApiLeaderboardRow[] | null;
+  lastWsError: string | null;
   isLoading: boolean;
   error: string | null;
   lastSeq: number;
@@ -77,7 +85,9 @@ export function LiveMatchProvider({
   const [apiMatch, setApiMatch] = React.useState<ApiMatchRecord | null>(null);
   const [balls, setBalls] = React.useState<ApiBallRecord[]>([]);
   const [chatEvents, setChatEvents] = React.useState<ApiChatRecord[]>([]);
+  const [lockedOvers, setLockedOvers] = React.useState<Set<string>>(() => new Set());
   const [liveLeaderboard, setLiveLeaderboard] = React.useState<ApiLeaderboardRow[] | null>(null);
+  const [lastWsError, setLastWsError] = React.useState<string | null>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(!IS_DEMO_MODE);
   const [error, setError] = React.useState<string | null>(null);
   const [reloadTick, setReloadTick] = React.useState(0);
@@ -131,25 +141,54 @@ export function LiveMatchProvider({
     });
   }, []);
 
-  const handleChat = React.useCallback((raw: unknown) => {
-    const msg = raw as Partial<ApiChatRecord> & { id?: string; text?: string };
-    if (!msg.id || !msg.text) return;
-    const chat: ApiChatRecord = {
-      id: msg.id,
-      matchId: msg.matchId ?? matchId,
-      userId: msg.userId ?? "unknown",
-      userName: msg.userName ?? "Fan",
-      text: msg.text,
-      createdAt: msg.createdAt ?? new Date().toISOString(),
-    };
-    setChatEvents((prev) => (prev.some((c) => c.id === chat.id) ? prev : [...prev, chat]));
-  }, [matchId]);
+  const handleCommentary = React.useCallback((ev: IncomingCommentaryEvent) => {
+    setBalls((prev) =>
+      prev.map((b) =>
+        b.seq === ev.seq ? { ...b, commentary: ev.commentary, commentaryStatus: "ready" } : b,
+      ),
+    );
+  }, []);
+
+  const handleChat = React.useCallback(
+    (raw: unknown) => {
+      const msg = raw as Partial<ApiChatRecord> & {
+        id?: string;
+        text?: string;
+        timestamp?: string;
+      };
+      if (!msg.id || !msg.text) return;
+      const chat: ApiChatRecord = {
+        id: msg.id,
+        matchId: msg.matchId ?? matchId,
+        userId: msg.userId ?? "unknown",
+        userName: msg.userName ?? "Fan",
+        text: msg.text,
+        createdAt: msg.createdAt ?? msg.timestamp ?? new Date().toISOString(),
+      };
+      setChatEvents((prev) => (prev.some((c) => c.id === chat.id) ? prev : [...prev, chat]));
+    },
+    [matchId],
+  );
+
+  const handlePredictionLock = React.useCallback((ev: IncomingPredictionLockEvent) => {
+    const key = `${ev.innings}:${ev.over}`;
+    setLockedOvers((prev) => {
+      if (prev.has(key)) return prev;
+      const next = new Set(prev);
+      next.add(key);
+      return next;
+    });
+  }, []);
 
   const handleLeaderboard = React.useCallback((raw: unknown) => {
     const payload = raw as { leaderboard?: ApiLeaderboardRow[] };
     if (Array.isArray(payload.leaderboard)) {
       setLiveLeaderboard(payload.leaderboard);
     }
+  }, []);
+
+  const handleWsError = React.useCallback((ev: IncomingWsErrorEvent) => {
+    setLastWsError(ev.message ?? "WebSocket error");
   }, []);
 
   const latestLoadedSeq = balls.length > 0 ? (balls[balls.length - 1]?.seq ?? 0) : 0;
@@ -159,8 +198,11 @@ export function LiveMatchProvider({
     initialSeq: latestLoadedSeq,
     enabled: !IS_DEMO_MODE && Boolean(apiMatch),
     onBall: handleBall,
+    onCommentary: handleCommentary,
     onChat: handleChat,
+    onPredictionLock: handlePredictionLock,
     onLeaderboard: handleLeaderboard,
+    onError: handleWsError,
   });
 
   React.useEffect(() => {
@@ -179,13 +221,28 @@ export function LiveMatchProvider({
       match,
       balls,
       chatEvents,
+      lockedOvers,
       liveLeaderboard,
+      lastWsError,
       isLoading: IS_DEMO_MODE ? false : isLoading,
       error: IS_DEMO_MODE ? null : error,
       lastSeq: IS_DEMO_MODE ? (match?.latestSeq ?? 0) : Math.max(latestLoadedSeq, lastSeq),
       refetch,
     }),
-    [matchId, match, balls, chatEvents, liveLeaderboard, isLoading, error, latestLoadedSeq, lastSeq, refetch],
+    [
+      matchId,
+      match,
+      balls,
+      chatEvents,
+      lockedOvers,
+      liveLeaderboard,
+      lastWsError,
+      isLoading,
+      error,
+      latestLoadedSeq,
+      lastSeq,
+      refetch,
+    ],
   );
 
   return <LiveMatchContext.Provider value={value}>{children}</LiveMatchContext.Provider>;

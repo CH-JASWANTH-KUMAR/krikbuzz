@@ -247,6 +247,7 @@ export class MatchWebSocketHub {
       userId: chat.userId,
       userName: chat.userName,
       text: chat.text,
+      createdAt: chat.createdAt.toISOString(),
       timestamp: chat.createdAt.toISOString(),
     });
   }

@@ -7,9 +7,10 @@ import { LeaderboardTable } from "@/components/leaderboard/leaderboard-table";
 import { PredictionsPanel } from "@/components/predictions/predictions-panel";
 import { ScorecardView } from "@/components/scoreboard/scorecard-view";
 import { MatchSectionSkeleton } from "@/components/states/view-states";
+import { useChatHistory, useLeaderboard, useMyPredictions } from "@/hooks/use-krikbuzz-queries";
 import { IS_DEMO_MODE } from "@/lib/config";
-import { useChatHistory, useLeaderboard } from "@/hooks/use-krikbuzz-queries";
 import { SAMPLE_CHAT_MESSAGES, SAMPLE_LEADERBOARD, SAMPLE_PREDICTIONS } from "@/lib/mocks/fixtures";
+import { useAuth } from "@/providers/auth-provider";
 import { useLiveMatchContext } from "@/providers/live-match-provider";
 
 export function ScorecardClient() {
@@ -24,9 +25,20 @@ export function CommentaryClient() {
   return <CommentaryFeed balls={match.recentBalls} />;
 }
 
-export function PredictionsClient() {
-  const { match, isLoading } = useLiveMatchContext();
+export function PredictionsClient({ compact = false }: { compact?: boolean } = {}) {
+  const { match, matchId, lockedOvers, isLoading } = useLiveMatchContext();
+  const { token } = useAuth();
+  const myPredictionsQuery = useMyPredictions(matchId, token);
+
   if (isLoading || !match) return <MatchSectionSkeleton rows={4} />;
+
+  const activeInnings = match.innings.find((i) => i.number === match.currentInnings);
+  const legalBalls = activeInnings?.legalBalls ?? 0;
+  const targetInnings: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
+  // Next over that has NOT started yet: if 0 balls bowled, over 1 is open; once ball 1 of over N is bowled, over N+1 is open.
+  const targetOver = legalBalls === 0 ? 1 : Math.floor((legalBalls - 1) / 6) + 2;
+  const isTargetLocked = lockedOvers.has(`${targetInnings}:${targetOver}`);
+
   return (
     <PredictionsPanel
       predictions={
@@ -34,6 +46,14 @@ export function PredictionsClient() {
           ? SAMPLE_PREDICTIONS.filter((p) => p.matchId === match.id || match.id === "demo")
           : []
       }
+      matchId={match.id}
+      targetInnings={targetInnings}
+      targetOver={targetOver}
+      isTargetLocked={isTargetLocked}
+      serverPredictions={myPredictionsQuery.data?.predictions ?? []}
+      lockedOvers={lockedOvers}
+      isRealMode={!IS_DEMO_MODE}
+      compact={compact}
     />
   );
 }
@@ -61,33 +81,41 @@ export function LeaderboardClient() {
   );
 }
 
-export function FanZoneClient() {
+export function FanZoneClient({ compact = false }: { compact?: boolean }) {
   const { matchId, chatEvents, isLoading } = useLiveMatchContext();
   const query = useChatHistory(matchId);
 
   if (IS_DEMO_MODE) {
-    return <FanZoneChat initialMessages={SAMPLE_CHAT_MESSAGES} />;
+    return <FanZoneChat initialMessages={SAMPLE_CHAT_MESSAGES} compact={compact} />;
   }
 
   if (isLoading || query.isLoading) {
     return <MatchSectionSkeleton rows={5} />;
   }
 
-  const history = query.data?.messages ?? [];
-  const merged = [...history];
-  for (const ev of chatEvents) {
-    if (!merged.some((m) => m.id === ev.id)) merged.push(ev);
-  }
+  const history = (query.data?.messages ?? []).map((m) => ({
+    id: m.id,
+    userId: m.userId,
+    userName: m.userName,
+    text: m.text,
+    timestamp: m.createdAt,
+  }));
+
+  const live = chatEvents.map((m) => ({
+    id: m.id,
+    userId: m.userId,
+    userName: m.userName,
+    text: m.text,
+    timestamp: m.createdAt,
+  }));
 
   return (
     <FanZoneChat
-      initialMessages={merged.map((m) => ({
-        id: m.id,
-        userId: m.userId,
-        userName: m.userName,
-        text: m.text,
-        timestamp: m.createdAt,
-      }))}
+      matchId={matchId}
+      initialMessages={history}
+      liveMessages={live}
+      isRealMode
+      compact={compact}
     />
   );
 }

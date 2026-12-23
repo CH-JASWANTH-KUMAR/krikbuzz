@@ -337,6 +337,15 @@ export class DrizzleRepository implements KrikbuzzRepository {
     }
   }
 
+  async getUserPredictions(matchId: string, userId: string): Promise<PredictionRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(predictions)
+      .where(and(eq(predictions.matchId, matchId), eq(predictions.userId, userId)))
+      .orderBy(asc(predictions.inningsNumber), asc(predictions.overNumber));
+    return rows.map(mapPredictionRow);
+  }
+
   async lockPredictionsForOver(
     matchId: string,
     inningsNumber: number,

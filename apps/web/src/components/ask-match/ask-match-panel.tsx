@@ -1,9 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Send, Sparkles } from "lucide-react";
+import { AlertCircle, Loader2, Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { apiClient, ApiError } from "@/lib/api/client";
+import { IS_DEMO_MODE } from "@/lib/config";
 import { formatOvers, formatRunRate } from "@/lib/formatters/cricket";
 import { ASK_SUGGESTED_QUESTIONS } from "@/lib/mocks/fixtures";
 import type { MatchDetail } from "@/lib/mocks/types";
@@ -82,22 +84,60 @@ function answerFromSampleMatch(match: MatchDetail, question: string): Omit<QaEnt
 export function AskMatchPanel({
   match,
   compact = false,
+  useRealApi = !IS_DEMO_MODE,
 }: {
   match: MatchDetail;
   compact?: boolean;
+  useRealApi?: boolean;
 }) {
   const [question, setQuestion] = React.useState("");
   const [entries, setEntries] = React.useState<QaEntry[]>([]);
+  const [loading, setLoading] = React.useState(false);
 
-  const submitQuestion = (raw: string) => {
+  const submitQuestion = async (raw: string) => {
     const trimmed = raw.trim();
-    if (!trimmed) return;
-    const response = answerFromSampleMatch(match, trimmed);
-    setEntries((prev) => [
-      ...prev,
-      { id: `qa-${Date.now()}`, question: trimmed, ...response },
-    ]);
+    if (!trimmed || loading) return;
     setQuestion("");
+
+    if (!useRealApi) {
+      const response = answerFromSampleMatch(match, trimmed);
+      setEntries((prev) => [
+        ...prev,
+        { id: `qa-${Date.now()}`, question: trimmed, ...response },
+      ]);
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await apiClient.askMatch(match.id, { question: trimmed });
+      const unsupported = /insufficient stored match data/i.test(res.answer);
+      setEntries((prev) => [
+        ...prev,
+        {
+          id: `qa-${Date.now()}`,
+          question: trimmed,
+          answer: res.answer,
+          unsupported,
+        },
+      ]);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : "Unable to reach Ask the Match API right now.";
+      setEntries((prev) => [
+        ...prev,
+        {
+          id: `qa-${Date.now()}`,
+          question: trimmed,
+          answer: msg,
+          unsupported: true,
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -115,7 +155,9 @@ export function AskMatchPanel({
           <h2 className="text-sm font-semibold text-foreground">Ask the Match</h2>
         </div>
         <p className="mt-0.5 text-[11px] text-text-subtle">
-          Preview · grounded in sample match records only (no LLM connected yet)
+          {useRealApi
+            ? "Grounded strictly in stored match records"
+            : "Demo preview · grounded in sample match records only"}
         </p>
       </div>
 
@@ -125,8 +167,9 @@ export function AskMatchPanel({
             <button
               key={suggested}
               type="button"
-              onClick={() => submitQuestion(suggested)}
-              className="rounded-full border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={loading}
+              onClick={() => void submitQuestion(suggested)}
+              className="rounded-full border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
             >
               {suggested}
             </button>
@@ -174,7 +217,7 @@ export function AskMatchPanel({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          submitQuestion(question);
+          void submitQuestion(question);
         }}
         className="flex items-center gap-2 border-t border-border p-3"
       >
@@ -188,11 +231,15 @@ export function AskMatchPanel({
         <Button
           type="submit"
           size="icon"
-          disabled={!question.trim()}
+          disabled={!question.trim() || loading}
           className="size-11 shrink-0 bg-primary text-primary-foreground hover:bg-primary-hover"
           aria-label="Submit question"
         >
-          <Send className="size-4" aria-hidden="true" />
+          {loading ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Send className="size-4" aria-hidden="true" />
+          )}
         </Button>
       </form>
     </section>

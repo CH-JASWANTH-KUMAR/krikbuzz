@@ -2,13 +2,19 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ApiError } from "@/lib/api/client";
+import { IS_DEMO_MODE } from "@/lib/config";
+import { useAuth } from "@/providers/auth-provider";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const isSignup = mode === "signup";
+  const router = useRouter();
+  const { login, signup } = useAuth();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -16,7 +22,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const [error, setError] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
@@ -33,13 +39,29 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       return;
     }
 
-    setSubmitting(true);
-    setTimeout(() => {
-      setSubmitting(false);
+    if (IS_DEMO_MODE) {
       toast.info(
-        `Preview only: ${isSignup ? "POST /api/auth/signup" : "POST /api/auth/login"} is not connected yet.`,
+        `Demo mode active: ${isSignup ? "POST /api/auth/signup" : "POST /api/auth/login"} not called.`,
       );
-    }, 300);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = isSignup
+        ? await signup({ email: email.trim(), password, name: name.trim() })
+        : await login({ email: email.trim(), password });
+      toast.success(isSignup ? `Welcome, ${res.user.name}!` : `Signed in as ${res.user.name}`);
+      router.push("/matches/demo");
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else {
+        setError("Unable to reach the authentication server. Please try again.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -53,18 +75,18 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           : "Welcome back. Sign in to track your predictions and rank."}
       </p>
 
-      <div className="mt-4 flex items-start gap-2 rounded-lg border border-accent/35 bg-surface-raised px-3 py-2 text-xs text-muted-foreground">
-        <Info className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
-        <span>
-          Frontend preview form ready for{" "}
-          <code className="font-mono text-foreground">
-            {isSignup ? "POST /api/auth/signup" : "POST /api/auth/login"}
-          </code>
-          . No JWT authentication is active yet.
-        </span>
-      </div>
+      {IS_DEMO_MODE && (
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-accent/35 bg-surface-raised px-3 py-2 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <span>
+            Demo mode (<code className="font-mono text-foreground">NEXT_PUBLIC_DEMO_MODE=true</code>
+            ). Set it to <code className="font-mono text-foreground">false</code> to authenticate
+            against the real API.
+          </span>
+        </div>
+      )}
 
-      <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
+      <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4" noValidate>
         {isSignup && (
           <div className="space-y-1.5">
             <label htmlFor="auth-name" className="text-sm font-medium text-foreground">
@@ -143,10 +165,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           className="h-11 w-full bg-primary font-semibold text-primary-foreground hover:bg-primary-hover"
         >
           {submitting
-            ? "Validating…"
+            ? isSignup
+              ? "Creating account…"
+              : "Signing in…"
             : isSignup
-              ? "Create account (Preview)"
-              : "Sign in (Preview)"}
+              ? "Create account"
+              : "Sign in"}
         </Button>
       </form>
 

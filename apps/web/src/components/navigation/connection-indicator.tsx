@@ -15,7 +15,14 @@ const STATUS_META: Record<
     short: "Preview",
     dotClass: "bg-accent",
     badgeClass: "border-accent/35 bg-surface-raised text-foreground",
-    description: "Frontend preview using sample data. Backend WebSocket is not connected yet.",
+    description: "Demo mode using sample fixtures (NEXT_PUBLIC_DEMO_MODE=true).",
+  },
+  connecting: {
+    label: "Connecting",
+    short: "Conn",
+    dotClass: "bg-accent animate-pulse",
+    badgeClass: "border-accent/35 bg-surface-raised text-foreground",
+    description: "Connecting to live match WebSocket.",
   },
   live: {
     label: "Live",
@@ -44,6 +51,13 @@ const STATUS_META: Record<
     dotClass: "bg-warning",
     badgeClass: "border-warning/40 bg-warning-surface text-foreground",
     description: "No network connection detected.",
+  },
+  error: {
+    label: "Connection Error",
+    short: "Error",
+    dotClass: "bg-danger",
+    badgeClass: "border-danger/40 bg-danger-surface text-foreground",
+    description: "Unable to reach the live match server.",
   },
 };
 

@@ -94,4 +94,9 @@ export interface KrikbuzzRepository {
   // Chat
   createChatMessage(input: { matchId: string; userId: string; text: string }): Promise<ChatRecord>;
   listChatMessages(matchId: string, limit?: number): Promise<ChatRecord[]>;
+
+  // Optional distributed simulator lock (implemented by DrizzleRepository)
+  acquireSimulatorLock?(matchId: string, holderId: string, ttlMs: number): Promise<boolean>;
+  releaseSimulatorLock?(matchId: string, holderId: string): Promise<void>;
+  close?(): Promise<void>;
 }

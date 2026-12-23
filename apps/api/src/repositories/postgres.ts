@@ -1,0 +1,498 @@
+import {
+  and,
+  asc,
+  balls,
+  chatMessages,
+  desc,
+  eq,
+  gt,
+  innings,
+  matches,
+  predictions,
+  simulatorLocks,
+  sql,
+  users,
+  type DatabaseClient,
+} from "@krikbuzz/database";
+import {
+  classifyRunBucket,
+  computeNextBallCoordinates,
+  scorePredictionBucket,
+  type DeliveryInput,
+  type PersistedBall,
+} from "../modules/matches/scoring.js";
+import { DuplicateError, NotFoundError } from "./memory.js";
+import type {
+  ChatRecord,
+  KrikbuzzRepository,
+  LeaderboardRow,
+  MatchRecord,
+  PredictionRecord,
+  UserRecord,
+} from "./types.js";
+
+function isPgUniqueViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const maybeErr = err as { code?: unknown; cause?: { code?: unknown } };
+  return maybeErr.code === "23505" || maybeErr.cause?.code === "23505";
+}
+
+function mapBallRow(row: typeof balls.$inferSelect): PersistedBall {
+  return {
+    id: row.id,
+    matchId: row.matchId,
+    seq: row.seq,
+    inningsNumber: row.inningsNumber,
+    overNumber: row.overNumber,
+    legalBallInOver: row.legalBallInOver,
+    isLegalDelivery: row.isLegalDelivery,
+    batterName: row.batterName,
+    bowlerName: row.bowlerName,
+    runsBatter: row.runsBatter,
+    runsExtras: row.runsExtras,
+    totalRuns: row.totalRuns,
+    extraType: row.extraType,
+    isWicket: row.isWicket,
+    wicketType: row.wicketType,
+    dismissedBatter: row.dismissedBatter,
+    commentary: row.commentary,
+    commentaryStatus: row.commentaryStatus,
+    createdAt: row.createdAt,
+  };
+}
+
+function mapPredictionRow(row: typeof predictions.$inferSelect): PredictionRecord {
+  return {
+    id: row.id,
+    matchId: row.matchId,
+    userId: row.userId,
+    inningsNumber: row.inningsNumber,
+    overNumber: row.overNumber,
+    bucket: row.bucket,
+    status: row.status,
+    actualRuns: row.actualRuns,
+    actualBucket: row.actualBucket,
+    pointsAwarded: row.pointsAwarded,
+    createdAt: row.createdAt,
+    settledAt: row.settledAt,
+  };
+}
+
+export class DrizzleRepository implements KrikbuzzRepository {
+  private readonly db: DatabaseClient["db"];
+  private readonly pool: DatabaseClient["pool"];
+
+  constructor(client: DatabaseClient) {
+    this.db = client.db;
+    this.pool = client.pool;
+  }
+
+  async close(): Promise<void> {
+    await this.pool.end();
+  }
+
+  async findUserByEmail(email: string): Promise<UserRecord | null> {
+    const normalized = email.trim().toLowerCase();
+    const [row] = await this.db.select().from(users).where(eq(users.email, normalized)).limit(1);
+    return row ?? null;
+  }
+
+  async createUser(input: {
+    email: string;
+    passwordHash: string;
+    name: string;
+    role: "fan" | "admin";
+  }): Promise<UserRecord> {
+    try {
+      const [row] = await this.db
+        .insert(users)
+        .values({
+          email: input.email.trim().toLowerCase(),
+          passwordHash: input.passwordHash,
+          name: input.name,
+          role: input.role,
+        })
+        .returning();
+      if (!row) throw new Error("User insert returned no row.");
+      return row;
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        throw new DuplicateError("Email is already registered.");
+      }
+      throw err;
+    }
+  }
+
+  async listMatches(): Promise<MatchRecord[]> {
+    return this.db.select().from(matches).orderBy(asc(matches.createdAt));
+  }
+
+  async getMatchById(matchId: string): Promise<MatchRecord | null> {
+    const [row] = await this.db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
+    return row ?? null;
+  }
+
+  async ensureDemoMatch(): Promise<MatchRecord> {
+    const existing = await this.getMatchById("demo");
+    if (existing) return existing;
+
+    await this.db.transaction(async (tx) => {
+      await tx
+        .insert(matches)
+        .values({
+          id: "demo",
+          series: "Krikbuzz Demo Series · Match 1",
+          venue: "Coastal Stadium, Mumbai",
+          format: "T20",
+          status: "live",
+          teamAName: "Royal Titans",
+          teamACode: "RYT",
+          teamBName: "Blue Chargers",
+          teamBCode: "BLC",
+          tossSummary: "Blue Chargers won the toss and opted to bowl",
+          currentInnings: 1,
+          nextSeq: 1,
+          target: null,
+          oversPerInnings: 20,
+        })
+        .onConflictDoNothing({ target: matches.id });
+
+      await tx
+        .insert(innings)
+        .values([
+          {
+            matchId: "demo",
+            inningsNumber: 1,
+            battingTeamName: "Royal Titans",
+            battingTeamCode: "RYT",
+            bowlingTeamName: "Blue Chargers",
+            bowlingTeamCode: "BLC",
+          },
+          {
+            matchId: "demo",
+            inningsNumber: 2,
+            battingTeamName: "Blue Chargers",
+            battingTeamCode: "BLC",
+            bowlingTeamName: "Royal Titans",
+            bowlingTeamCode: "RYT",
+          },
+        ])
+        .onConflictDoNothing();
+    });
+
+    const created = await this.getMatchById("demo");
+    if (!created) throw new Error("Failed to initialize demo match.");
+    return created;
+  }
+
+  async getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]> {
+    const rows = await this.db
+      .select()
+      .from(balls)
+      .where(and(eq(balls.matchId, matchId), gt(balls.seq, sinceSeq)))
+      .orderBy(asc(balls.seq));
+    return rows.map(mapBallRow);
+  }
+
+  async appendDelivery(
+    matchId: string,
+    input: DeliveryInput,
+  ): Promise<{ ball: PersistedBall; match: MatchRecord }> {
+    return this.db.transaction(async (tx) => {
+      // Lock match row so concurrent deliveries cannot race on `nextSeq` or legal ball counts.
+      const locked = await tx.execute(
+        sql`SELECT * FROM matches WHERE id = ${matchId} FOR UPDATE`,
+      );
+      if (locked.rows.length === 0) {
+        throw new NotFoundError(`Match ${matchId} not found`);
+      }
+
+      const [currentMatch] = await tx
+        .select()
+        .from(matches)
+        .where(eq(matches.id, matchId))
+        .limit(1);
+      if (!currentMatch) throw new NotFoundError(`Match ${matchId} not found`);
+
+      const [legalCountRow] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(balls)
+        .where(
+          and(
+            eq(balls.matchId, matchId),
+            eq(balls.inningsNumber, input.inningsNumber),
+            eq(balls.isLegalDelivery, true),
+          ),
+        );
+
+      const priorLegal = legalCountRow?.count ?? 0;
+      const coords = computeNextBallCoordinates(priorLegal, input.extraType);
+      const seq = currentMatch.nextSeq;
+      const totalRuns = input.runsBatter + input.runsExtras;
+
+      const [insertedBall] = await tx
+        .insert(balls)
+        .values({
+          matchId,
+          seq,
+          inningsNumber: input.inningsNumber,
+          overNumber: coords.overNumber,
+          legalBallInOver: coords.legalBallInOver,
+          isLegalDelivery: coords.isLegalDelivery,
+          batterName: input.batterName,
+          bowlerName: input.bowlerName,
+          runsBatter: input.runsBatter,
+          runsExtras: input.runsExtras,
+          totalRuns,
+          extraType: input.extraType,
+          isWicket: input.isWicket,
+          wicketType: input.wicketType ?? null,
+          dismissedBatter: input.dismissedBatter ?? null,
+          commentary: null,
+          commentaryStatus: "pending",
+        })
+        .returning();
+
+      if (!insertedBall) throw new Error("Ball insert returned no row.");
+
+      const [updatedMatch] = await tx
+        .update(matches)
+        .set({ nextSeq: seq + 1, updatedAt: new Date() })
+        .where(eq(matches.id, matchId))
+        .returning();
+
+      if (!updatedMatch) throw new Error("Match update returned no row.");
+
+      // Keep innings aggregates derived from persisted balls atomically.
+      const [agg] = await tx
+        .select({
+          runs: sql<number>`coalesce(sum(${balls.totalRuns}), 0)::int`,
+          wickets: sql<number>`coalesce(sum(case when ${balls.isWicket} then 1 else 0 end), 0)::int`,
+          legalBalls: sql<number>`coalesce(sum(case when ${balls.isLegalDelivery} then 1 else 0 end), 0)::int`,
+          wides: sql<number>`coalesce(sum(case when ${balls.extraType} = 'wide' then ${balls.runsExtras} else 0 end), 0)::int`,
+          noBalls: sql<number>`coalesce(sum(case when ${balls.extraType} = 'no_ball' then ${balls.runsExtras} else 0 end), 0)::int`,
+          byes: sql<number>`coalesce(sum(case when ${balls.extraType} = 'bye' then ${balls.runsExtras} else 0 end), 0)::int`,
+          legByes: sql<number>`coalesce(sum(case when ${balls.extraType} = 'leg_bye' then ${balls.runsExtras} else 0 end), 0)::int`,
+        })
+        .from(balls)
+        .where(and(eq(balls.matchId, matchId), eq(balls.inningsNumber, input.inningsNumber)));
+
+      if (agg) {
+        await tx
+          .update(innings)
+          .set({
+            runs: agg.runs,
+            wickets: agg.wickets,
+            legalBalls: agg.legalBalls,
+            extrasWides: agg.wides,
+            extrasNoBalls: agg.noBalls,
+            extrasByes: agg.byes,
+            extrasLegByes: agg.legByes,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(eq(innings.matchId, matchId), eq(innings.inningsNumber, input.inningsNumber)),
+          );
+      }
+
+      return { ball: mapBallRow(insertedBall), match: updatedMatch };
+    });
+  }
+
+  async updateBallCommentary(matchId: string, seq: number, commentary: string): Promise<void> {
+    await this.db
+      .update(balls)
+      .set({ commentary, commentaryStatus: "ready" })
+      .where(
+        and(eq(balls.matchId, matchId), eq(balls.seq, seq), sql`${balls.commentary} IS NULL`),
+      );
+  }
+
+  async createPrediction(input: {
+    matchId: string;
+    userId: string;
+    inningsNumber: number;
+    overNumber: number;
+    bucket: "0-5" | "6-10" | "11+";
+  }): Promise<PredictionRecord> {
+    try {
+      const [row] = await this.db
+        .insert(predictions)
+        .values({
+          matchId: input.matchId,
+          userId: input.userId,
+          inningsNumber: input.inningsNumber,
+          overNumber: input.overNumber,
+          bucket: input.bucket,
+          status: "pending",
+        })
+        .returning();
+      if (!row) throw new Error("Prediction insert returned no row.");
+      return mapPredictionRow(row);
+    } catch (err) {
+      if (isPgUniqueViolation(err)) {
+        throw new DuplicateError("Prediction already submitted for this over.");
+      }
+      throw err;
+    }
+  }
+
+  async lockPredictionsForOver(
+    matchId: string,
+    inningsNumber: number,
+    overNumber: number,
+  ): Promise<number> {
+    const rows = await this.db
+      .update(predictions)
+      .set({ status: "locked" })
+      .where(
+        and(
+          eq(predictions.matchId, matchId),
+          eq(predictions.inningsNumber, inningsNumber),
+          eq(predictions.overNumber, overNumber),
+          eq(predictions.status, "pending"),
+        ),
+      )
+      .returning({ id: predictions.id });
+    return rows.length;
+  }
+
+  async settlePredictionsForOver(
+    matchId: string,
+    inningsNumber: number,
+    overNumber: number,
+    actualRuns: number,
+  ): Promise<PredictionRecord[]> {
+    const actualBucket = classifyRunBucket(actualRuns);
+    return this.db.transaction(async (tx) => {
+      const unsettled = await tx
+        .select()
+        .from(predictions)
+        .where(
+          and(
+            eq(predictions.matchId, matchId),
+            eq(predictions.inningsNumber, inningsNumber),
+            eq(predictions.overNumber, overNumber),
+            sql`${predictions.status} <> 'settled'`,
+          ),
+        );
+
+      const settled: PredictionRecord[] = [];
+      for (const pred of unsettled) {
+        const points = scorePredictionBucket(pred.bucket, actualBucket);
+        const [updated] = await tx
+          .update(predictions)
+          .set({
+            status: "settled",
+            actualRuns,
+            actualBucket,
+            pointsAwarded: points,
+            settledAt: new Date(),
+          })
+          .where(eq(predictions.id, pred.id))
+          .returning();
+        if (updated) settled.push(mapPredictionRow(updated));
+      }
+      return settled;
+    });
+  }
+
+  async getLeaderboard(matchId: string): Promise<LeaderboardRow[]> {
+    const rows = await this.db
+      .select({
+        userId: predictions.userId,
+        name: users.name,
+        points: sql<number>`coalesce(sum(${predictions.pointsAwarded}), 0)::int`,
+        exactCount: sql<number>`coalesce(sum(case when ${predictions.pointsAwarded} = 10 then 1 else 0 end), 0)::int`,
+        adjacentCount: sql<number>`coalesce(sum(case when ${predictions.pointsAwarded} = 3 then 1 else 0 end), 0)::int`,
+        predictionsCount: sql<number>`count(*)::int`,
+      })
+      .from(predictions)
+      .innerJoin(users, eq(predictions.userId, users.id))
+      .where(and(eq(predictions.matchId, matchId), eq(predictions.status, "settled")))
+      .groupBy(predictions.userId, users.name)
+      .orderBy(
+        desc(sql`coalesce(sum(${predictions.pointsAwarded}), 0)`),
+        desc(sql`coalesce(sum(case when ${predictions.pointsAwarded} = 10 then 1 else 0 end), 0)`),
+      );
+
+    return rows.map((row, index) => ({
+      rank: index + 1,
+      ...row,
+    }));
+  }
+
+  async createChatMessage(input: {
+    matchId: string;
+    userId: string;
+    text: string;
+  }): Promise<ChatRecord> {
+    const [inserted] = await this.db
+      .insert(chatMessages)
+      .values({
+        matchId: input.matchId,
+        userId: input.userId,
+        text: input.text,
+        moderationStatus: "approved",
+      })
+      .returning();
+    if (!inserted) throw new Error("Chat insert returned no row.");
+
+    const [user] = await this.db
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, input.userId))
+      .limit(1);
+
+    return {
+      id: inserted.id,
+      matchId: inserted.matchId,
+      userId: inserted.userId,
+      userName: user?.name ?? "Fan",
+      text: inserted.text,
+      createdAt: inserted.createdAt,
+    };
+  }
+
+  async listChatMessages(matchId: string, limit = 50): Promise<ChatRecord[]> {
+    const rows = await this.db
+      .select({
+        id: chatMessages.id,
+        matchId: chatMessages.matchId,
+        userId: chatMessages.userId,
+        userName: users.name,
+        text: chatMessages.text,
+        createdAt: chatMessages.createdAt,
+      })
+      .from(chatMessages)
+      .innerJoin(users, eq(chatMessages.userId, users.id))
+      .where(eq(chatMessages.matchId, matchId))
+      .orderBy(desc(chatMessages.createdAt))
+      .limit(limit);
+
+    return rows.reverse();
+  }
+
+  async acquireSimulatorLock(matchId: string, holderId: string, ttlMs: number): Promise<boolean> {
+    const now = new Date();
+    const lockedUntil = new Date(now.getTime() + ttlMs);
+
+    const rows = await this.db
+      .insert(simulatorLocks)
+      .values({ matchId, holderId, lockedUntil, updatedAt: now })
+      .onConflictDoUpdate({
+        target: simulatorLocks.matchId,
+        set: { holderId, lockedUntil, updatedAt: now },
+        where: sql`${simulatorLocks.holderId} = ${holderId} OR ${simulatorLocks.lockedUntil} < ${now}`,
+      })
+      .returning({ matchId: simulatorLocks.matchId });
+
+    return rows.length > 0;
+  }
+
+  async releaseSimulatorLock(matchId: string, holderId: string): Promise<void> {
+    await this.db
+      .delete(simulatorLocks)
+      .where(and(eq(simulatorLocks.matchId, matchId), eq(simulatorLocks.holderId, holderId)));
+  }
+}

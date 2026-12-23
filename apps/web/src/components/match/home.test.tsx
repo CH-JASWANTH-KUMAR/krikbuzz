@@ -1,14 +1,20 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import HomePage from "@/app/(main)/page";
+import { HomeClient } from "@/components/match/home-client";
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
 describe("Home / Match Discovery", () => {
-  it("renders the featured live demo match and Match Centre CTA", () => {
-    render(<HomePage />);
+  it("renders the featured live demo match and Match Centre CTA in demo mode", () => {
+    const qc = new QueryClient();
+    render(
+      <QueryClientProvider client={qc}>
+        <HomeClient forceDemo />
+      </QueryClientProvider>,
+    );
 
     expect(screen.getByRole("heading", { name: /featured live match/i })).toBeInTheDocument();
     expect(screen.getByText("Blue Chargers")).toBeInTheDocument();

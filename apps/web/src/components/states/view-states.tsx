@@ -23,6 +23,32 @@ export function HeroSkeleton() {
   );
 }
 
+export function MatchSectionSkeleton({ rows = 4 }: { rows?: number }) {
+  return (
+    <div className="space-y-3 rounded-xl border border-border bg-card p-4 sm:p-5" aria-busy="true">
+      <div className="flex items-center justify-between">
+        <Skeleton className="h-4 w-32 bg-muted" />
+        <Skeleton className="h-4 w-16 bg-muted" />
+      </div>
+      <div className="space-y-2.5">
+        {Array.from({ length: rows }).map((_, i) => (
+          <Skeleton key={i} className="h-10 w-full rounded-lg bg-muted" />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function MatchOverviewSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true">
+      <MatchSectionSkeleton rows={3} />
+      <MatchSectionSkeleton rows={2} />
+      <MatchSectionSkeleton rows={4} />
+    </div>
+  );
+}
+
 export function EmptyState({
   icon,
   title,

@@ -36,6 +36,15 @@ export function useLeaderboard(matchId: string) {
   });
 }
 
+export function useChatHistory(matchId: string) {
+  return useQuery({
+    queryKey: ["chat", matchId],
+    queryFn: () => apiClient.getChatHistory(matchId),
+    enabled: !IS_DEMO_MODE && Boolean(matchId),
+    staleTime: 5_000,
+  });
+}
+
 export function useSubmitPrediction(matchId: string, token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({

@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogIn, Radio, ShieldCheck, UserCircle2 } from "lucide-react";
+import { LogIn, LogOut, Radio, ShieldCheck, UserCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,10 +14,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/providers/auth-provider";
 import { ConnectionIndicator } from "./connection-indicator";
 
 export function AppHeader() {
   const pathname = usePathname();
+  const { user, isAuthenticated, logout } = useAuth();
   const isHome = pathname === "/";
   const isDemo = pathname.startsWith("/matches/demo");
 
@@ -75,14 +77,24 @@ export function AppHeader() {
             <ConnectionIndicator compact />
           </span>
 
-          <div className="hidden items-center gap-2 md:flex">
-            <Button variant="ghost" size="sm" asChild>
-              <Link href="/login">Sign in</Link>
-            </Button>
-            <Button size="sm" asChild className="bg-primary text-primary-foreground hover:bg-primary-hover">
-              <Link href="/signup">Sign up</Link>
-            </Button>
-          </div>
+          {isAuthenticated && user ? (
+            <span className="hidden text-xs font-semibold text-foreground md:inline-flex">
+              {user.name}
+            </span>
+          ) : (
+            <div className="hidden items-center gap-2 md:flex">
+              <Button variant="ghost" size="sm" asChild>
+                <Link href="/login">Sign in</Link>
+              </Button>
+              <Button
+                size="sm"
+                asChild
+                className="bg-primary text-primary-foreground hover:bg-primary-hover"
+              >
+                <Link href="/signup">Sign up</Link>
+              </Button>
+            </div>
+          )}
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -100,26 +112,35 @@ export function AppHeader() {
               className="w-52 border-border bg-popover text-popover-foreground"
             >
               <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-                Preview Account
+                {user ? `${user.name} (${user.role})` : "Account"}
               </DropdownMenuLabel>
               <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem asChild>
-                <Link href="/login" className="cursor-pointer">
-                  <LogIn className="size-4" aria-hidden="true" />
-                  Sign in
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild>
-                <Link href="/signup" className="cursor-pointer">
-                  <UserCircle2 className="size-4" aria-hidden="true" />
-                  Create account
-                </Link>
-              </DropdownMenuItem>
+              {isAuthenticated ? (
+                <DropdownMenuItem onClick={logout} className="cursor-pointer">
+                  <LogOut className="size-4" aria-hidden="true" />
+                  Sign out
+                </DropdownMenuItem>
+              ) : (
+                <>
+                  <DropdownMenuItem asChild>
+                    <Link href="/login" className="cursor-pointer">
+                      <LogIn className="size-4" aria-hidden="true" />
+                      Sign in
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link href="/signup" className="cursor-pointer">
+                      <UserCircle2 className="size-4" aria-hidden="true" />
+                      Create account
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuItem asChild>
                 <Link href="/admin" className="cursor-pointer text-muted-foreground">
                   <ShieldCheck className="size-4" aria-hidden="true" />
-                  Admin preview
+                  Admin controls
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>

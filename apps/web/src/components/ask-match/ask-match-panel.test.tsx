@@ -8,7 +8,7 @@ describe("AskMatchPanel", () => {
   it("answers suggested questions from stored sample data and refuses unsupported questions", async () => {
     const user = userEvent.setup();
     const demo = SAMPLE_MATCHES[0]!;
-    render(<AskMatchPanel match={demo} />);
+    render(<AskMatchPanel match={demo} useRealApi={false} />);
 
     await user.click(screen.getByRole("button", { name: /who is the top scorer/i }));
     expect(screen.getByText(/R\. Menon is the top scorer with 58 runs/i)).toBeInTheDocument();

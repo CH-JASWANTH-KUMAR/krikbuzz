@@ -1,4 +1,20 @@
-import { API_ENDPOINTS, type AskMatchRequest, type AskMatchResponse, type AuthResponse, type LoginRequest, type SendChatRequest, type SignupRequest, type SubmitPredictionRequest } from "./contracts";
+import {
+  API_ENDPOINTS,
+  type AskMatchRequest,
+  type AskMatchResponse,
+  type AuthResponse,
+  type LoginRequest,
+  type SendChatRequest,
+  type SignupRequest,
+  type SubmitPredictionRequest,
+} from "./contracts";
+import type {
+  ApiBallRecord,
+  ApiChatRecord,
+  ApiLeaderboardRow,
+  ApiMatchRecord,
+  ApiPredictionRecord,
+} from "./types";
 
 const API_BASE =
   typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL
@@ -42,7 +58,7 @@ async function requestJson<T>(path: string, init: RequestInit = {}, token?: stri
       if (body.error?.code) code = body.error.code;
       if (body.error?.message) message = body.error.message;
     } catch {
-      // Keep generic message
+      // Keep fallback message
     }
     throw new ApiError(response.status, code, message);
   }
@@ -56,19 +72,21 @@ export const apiClient = {
     requestJson<AuthResponse>(API_ENDPOINTS.signup, { method: "POST", body: JSON.stringify(body) }),
   login: (body: LoginRequest) =>
     requestJson<AuthResponse>(API_ENDPOINTS.login, { method: "POST", body: JSON.stringify(body) }),
-  getMatches: () => requestJson<{ matches: unknown[] }>(API_ENDPOINTS.matches),
+  getMatches: () => requestJson<{ matches: ApiMatchRecord[] }>(API_ENDPOINTS.matches),
   getMatchBalls: (matchId: string, since = 0) =>
-    requestJson<{ balls: unknown[] }>(API_ENDPOINTS.matchBalls(matchId, since)),
+    requestJson<{ balls: ApiBallRecord[] }>(API_ENDPOINTS.matchBalls(matchId, since)),
   submitPrediction: (matchId: string, body: SubmitPredictionRequest, token: string) =>
-    requestJson<{ prediction: unknown }>(
+    requestJson<{ prediction: ApiPredictionRecord }>(
       API_ENDPOINTS.predictions(matchId),
       { method: "POST", body: JSON.stringify(body) },
       token,
     ),
   getLeaderboard: (matchId: string) =>
-    requestJson<{ leaderboard: unknown[] }>(API_ENDPOINTS.leaderboard(matchId)),
+    requestJson<{ leaderboard: ApiLeaderboardRow[] }>(API_ENDPOINTS.leaderboard(matchId)),
+  getChatHistory: (matchId: string) =>
+    requestJson<{ messages: ApiChatRecord[] }>(API_ENDPOINTS.chat(matchId)),
   sendChat: (matchId: string, body: SendChatRequest, token: string) =>
-    requestJson<{ message: unknown }>(
+    requestJson<{ message: ApiChatRecord }>(
       API_ENDPOINTS.chat(matchId),
       { method: "POST", body: JSON.stringify(body) },
       token,
@@ -78,5 +96,6 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  buildWebSocketUrl: (matchId: string, since = 0) => `${WS_BASE}${API_ENDPOINTS.wsUrl(matchId, since)}`,
+  buildWebSocketUrl: (matchId: string, since = 0) =>
+    `${WS_BASE}${API_ENDPOINTS.wsUrl(matchId, since)}`,
 };

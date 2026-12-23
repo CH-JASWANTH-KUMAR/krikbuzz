@@ -7,12 +7,21 @@ const envSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
   API_URL: z.string().url().default("http://localhost:4000"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
-  // Optional during bootstrap so the skeleton can boot and typecheck without live infra.
   DATABASE_URL: z.string().optional(),
   JWT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
-  // Optional scaling dependency — not required for single-instance local development.
   REDIS_URL: z.string().optional(),
+  SIMULATOR_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(500).max(30_000).default(3000),
+  // Explicit dev-only fallback for moderation when GEMINI_API_KEY is unset.
+  // Defaults to false so moderation is NEVER silently bypassed.
+  ALLOW_DEV_MODERATION_FALLBACK: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
 });
 
 export type Env = z.infer<typeof envSchema>;

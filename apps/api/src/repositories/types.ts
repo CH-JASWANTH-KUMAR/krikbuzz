@@ -1,0 +1,97 @@
+import type { MatchStatus, PredictionBucket, UserRole } from "@krikbuzz/shared";
+import type { DeliveryInput, PersistedBall } from "../modules/matches/scoring.js";
+
+export interface UserRecord {
+  id: string;
+  email: string;
+  passwordHash: string;
+  name: string;
+  role: UserRole;
+  createdAt: Date;
+}
+
+export interface MatchRecord {
+  id: string;
+  series: string;
+  venue: string;
+  format: string;
+  status: MatchStatus;
+  teamAName: string;
+  teamACode: string;
+  teamBName: string;
+  teamBCode: string;
+  tossSummary: string;
+  currentInnings: number;
+  nextSeq: number;
+  target: number | null;
+  oversPerInnings: number;
+}
+
+export interface PredictionRecord {
+  id: string;
+  matchId: string;
+  userId: string;
+  inningsNumber: number;
+  overNumber: number;
+  bucket: PredictionBucket;
+  status: "pending" | "locked" | "settled";
+  actualRuns: number | null;
+  actualBucket: PredictionBucket | null;
+  pointsAwarded: number | null;
+  createdAt: Date;
+  settledAt: Date | null;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  exactCount: number;
+  adjacentCount: number;
+  predictionsCount: number;
+}
+
+export interface ChatRecord {
+  id: string;
+  matchId: string;
+  userId: string;
+  userName: string;
+  text: string;
+  createdAt: Date;
+}
+
+export interface KrikbuzzRepository {
+  // Users
+  findUserByEmail(email: string): Promise<UserRecord | null>;
+  createUser(input: { email: string; passwordHash: string; name: string; role: UserRole }): Promise<UserRecord>;
+
+  // Matches & balls
+  listMatches(): Promise<MatchRecord[]>;
+  getMatchById(matchId: string): Promise<MatchRecord | null>;
+  ensureDemoMatch(): Promise<MatchRecord>;
+  getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]>;
+  appendDelivery(matchId: string, input: DeliveryInput): Promise<{ ball: PersistedBall; match: MatchRecord }>;
+  updateBallCommentary(matchId: string, seq: number, commentary: string): Promise<void>;
+
+  // Predictions & leaderboard
+  createPrediction(input: {
+    matchId: string;
+    userId: string;
+    inningsNumber: number;
+    overNumber: number;
+    bucket: PredictionBucket;
+  }): Promise<PredictionRecord>;
+  lockPredictionsForOver(matchId: string, inningsNumber: number, overNumber: number): Promise<number>;
+  settlePredictionsForOver(
+    matchId: string,
+    inningsNumber: number,
+    overNumber: number,
+    actualRuns: number,
+  ): Promise<PredictionRecord[]>;
+  getLeaderboard(matchId: string): Promise<LeaderboardRow[]>;
+
+  // Chat
+  createChatMessage(input: { matchId: string; userId: string; text: string }): Promise<ChatRecord>;
+  listChatMessages(matchId: string, limit?: number): Promise<ChatRecord[]>;
+}

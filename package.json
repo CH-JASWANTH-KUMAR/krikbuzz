@@ -9,7 +9,11 @@
     "pnpm": ">=9.0.0"
   },
   "scripts": {
-    "dev": "concurrently -k -n WEB,API -c blue,green \"pnpm --filter @krikbuzz/web dev\" \"pnpm --filter @krikbuzz/api dev\"",
+    "dev": "node scripts/dev.mjs",
+    "db:up": "node scripts/db.mjs up",
+    "db:down": "node scripts/db.mjs down",
+    "db:status": "node scripts/db.mjs status",
+    "db:migrate": "node scripts/db.mjs migrate",
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
     "typecheck": "pnpm -r --if-present typecheck",

@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, MessageSquare, Sparkles, Target, Trophy } from "lucide-react";
 import { MatchCard } from "@/components/match/match-card";
+import { FadeContent } from "@/components/react-bits/fade-content";
+import { SpotlightCard } from "@/components/react-bits/spotlight-card";
 import { EmptyState, ErrorState, HeroSkeleton } from "@/components/states/view-states";
 import { useMatches } from "@/hooks/use-krikbuzz-queries";
 import { buildMatchDetailFromApi } from "@/lib/api/mappers";
@@ -103,7 +105,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
   }
 
   return (
-    <div className="space-y-8">
+    <FadeContent className="space-y-8">
       <section aria-labelledby="featured-heading">
         <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
           <h1
@@ -136,28 +138,29 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
           {HUB_SHORTCUTS.map((item) => {
             const Icon = item.icon;
             return (
-              <Link
-                key={item.title}
-                href={item.href(featuredMatch.id)}
-                className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-surface-raised/80 focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex size-10 items-center justify-center rounded-lg bg-surface-raised text-accent">
-                    <Icon className="size-5" aria-hidden="true" />
+              <SpotlightCard key={item.title} className="group">
+                <Link
+                  href={item.href(featuredMatch.id)}
+                  className="flex h-full flex-col justify-between p-4 focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex size-10 items-center justify-center rounded-lg bg-surface-raised text-accent">
+                      <Icon className="size-5" aria-hidden="true" />
+                    </div>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.asset}
+                      alt=""
+                      aria-hidden="true"
+                      className="size-10 object-contain opacity-90 transition-transform duration-200 group-hover:scale-105"
+                    />
                   </div>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.asset}
-                    alt=""
-                    aria-hidden="true"
-                    className="size-10 object-contain opacity-90 transition-transform duration-200 group-hover:scale-105"
-                  />
-                </div>
-                <div className="mt-4">
-                  <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                  <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
-                </div>
-              </Link>
+                  <div className="mt-4">
+                    <p className="text-sm font-semibold text-foreground">{item.title}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
+                  </div>
+                </Link>
+              </SpotlightCard>
             );
           })}
         </div>
@@ -178,6 +181,6 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
           </div>
         </section>
       )}
-    </div>
+    </FadeContent>
   );
 }

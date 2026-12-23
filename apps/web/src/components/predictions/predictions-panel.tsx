@@ -161,11 +161,23 @@ export function PredictionsPanel({
           className="rounded-xl border border-border bg-card p-4 sm:p-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Target className="size-4 text-accent" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-foreground">
-                Predict Innings {activeInnings} · Over {activeOver}
-              </h2>
+            <div className="flex items-center gap-2.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/icons/target-dynamic-color.png"
+                alt=""
+                aria-hidden="true"
+                className="size-8 shrink-0 object-contain"
+              />
+              <div>
+                <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                  <Target className="size-3.5 text-accent" aria-hidden="true" />
+                  Predict Innings {activeInnings} · Over {activeOver}
+                </h2>
+                <p className="text-[11px] text-text-subtle">
+                  {isRealMode ? "Server-authoritative scoring & lock" : "Local preview"}
+                </p>
+              </div>
             </div>
             {isRealMode ? (
               effectiveLocked ? (

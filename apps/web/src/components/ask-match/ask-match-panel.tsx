@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, Loader2, Send, Sparkles } from "lucide-react";
+import { AlertCircle, CheckCircle2, Loader2, Send, Sparkles } from "lucide-react";
+import { FadeContent } from "@/components/react-bits/fade-content";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { apiClient, ApiError } from "@/lib/api/client";
@@ -18,7 +20,10 @@ interface QaEntry {
   unsupported?: boolean;
 }
 
-function answerFromSampleMatch(match: MatchDetail, question: string): Omit<QaEntry, "id" | "question"> {
+function answerFromSampleMatch(
+  match: MatchDetail,
+  question: string,
+): Omit<QaEntry, "id" | "question"> {
   const q = question.toLowerCase();
   const active = match.innings.find((i) => i.number === match.currentInnings);
 
@@ -64,7 +69,10 @@ function answerFromSampleMatch(match: MatchDetail, question: string): Omit<QaEnt
   if (q.includes("previous over")) {
     const prev = match.recentBalls.filter((b) => b.overNumber === 16);
     if (prev.length === 0) {
-      return { answer: "Previous over events are not available in this sample fixture.", unsupported: true };
+      return {
+        answer: "Previous over events are not available in this sample fixture.",
+        unsupported: true,
+      };
     }
     const runs = prev.reduce((sum, b) => sum + b.runs, 0);
     const wickets = prev.filter((b) => b.isWicket).length;
@@ -101,10 +109,7 @@ export function AskMatchPanel({
 
     if (!useRealApi) {
       const response = answerFromSampleMatch(match, trimmed);
-      setEntries((prev) => [
-        ...prev,
-        { id: `qa-${Date.now()}`, question: trimmed, ...response },
-      ]);
+      setEntries((prev) => [...prev, { id: `qa-${Date.now()}`, question: trimmed, ...response }]);
       return;
     }
 
@@ -123,9 +128,7 @@ export function AskMatchPanel({
       ]);
     } catch (err) {
       const msg =
-        err instanceof ApiError
-          ? err.message
-          : "Unable to reach Ask the Match API right now.";
+        err instanceof ApiError ? err.message : "Unable to reach Ask the Match API right now.";
       setEntries((prev) => [
         ...prev,
         {
@@ -141,107 +144,139 @@ export function AskMatchPanel({
   };
 
   return (
-    <section
-      aria-label="Ask the Match AI assistant"
-      className={
-        compact
-          ? "flex h-[540px] flex-col rounded-xl border border-border bg-card"
-          : "flex min-h-[460px] flex-col rounded-xl border border-border bg-card"
-      }
-    >
-      <div className="border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-4 text-accent" aria-hidden="true" />
-          <h2 className="text-sm font-semibold text-foreground">Ask the Match</h2>
-        </div>
-        <p className="mt-0.5 text-[11px] text-text-subtle">
-          {useRealApi
-            ? "Grounded strictly in stored match records"
-            : "Demo preview · grounded in sample match records only"}
-        </p>
-      </div>
-
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        <div className="flex flex-wrap gap-2">
-          {ASK_SUGGESTED_QUESTIONS.map((suggested) => (
-            <button
-              key={suggested}
-              type="button"
-              disabled={loading}
-              onClick={() => void submitQuestion(suggested)}
-              className="rounded-full border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              {suggested}
-            </button>
-          ))}
-        </div>
-
-        {entries.length === 0 ? (
-          <p className="py-6 text-sm text-muted-foreground">
-            Pick a suggested question above or ask about the current score, batters, or bowling
-            figures.
-          </p>
-        ) : (
-          <div className="space-y-3">
-            {entries.map((entry) => (
-              <div key={entry.id} className="space-y-2">
-                <p className="ml-auto max-w-[85%] rounded-xl bg-surface-selected px-3.5 py-2 text-sm text-foreground">
-                  {entry.question}
-                </p>
-                <div
-                  className={
-                    entry.unsupported
-                      ? "max-w-[92%] rounded-xl border border-warning/35 bg-warning-surface px-3.5 py-2.5 text-sm text-foreground"
-                      : "max-w-[92%] rounded-xl border border-border bg-surface-raised px-3.5 py-2.5 text-sm text-foreground"
-                  }
-                >
-                  {entry.unsupported && (
-                    <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-warning">
-                      <AlertCircle className="size-3.5" aria-hidden="true" />
-                      Insufficient stored data
-                    </p>
-                  )}
-                  <p className="leading-relaxed">{entry.answer}</p>
-                  {entry.statHighlight && (
-                    <span className="mt-2 inline-block rounded-md bg-background/50 px-2 py-0.5 text-xs font-semibold text-accent tabular-stats">
-                      {entry.statHighlight}
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submitQuestion(question);
-        }}
-        className="flex items-center gap-2 border-t border-border p-3"
+    <FadeContent>
+      <section
+        aria-label="Ask the Match AI assistant"
+        className={
+          compact
+            ? "flex h-[540px] flex-col overflow-hidden rounded-xl border border-border bg-card"
+            : "flex min-h-[500px] flex-col overflow-hidden rounded-2xl border border-border bg-card"
+        }
       >
-        <Input
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Ask about this match…"
-          aria-label="Ask the Match question"
-          className="h-11 border-input bg-background text-sm text-foreground placeholder:text-text-subtle focus-visible:ring-ring"
-        />
-        <Button
-          type="submit"
-          size="icon"
-          disabled={!question.trim() || loading}
-          className="size-11 shrink-0 bg-primary text-primary-foreground hover:bg-primary-hover"
-          aria-label="Submit question"
-        >
-          {loading ? (
-            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-surface-raised/60 px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/flash-dynamic-color.png"
+              alt=""
+              aria-hidden="true"
+              className="size-8 shrink-0 object-contain"
+            />
+            <div>
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                Ask the Match
+                <Badge
+                  variant="outline"
+                  className="border-accent/40 bg-surface-selected px-1.5 py-0 text-[10px] font-semibold text-accent"
+                >
+                  Grounded
+                </Badge>
+              </h2>
+              <p className="text-[11px] text-text-subtle">
+                {useRealApi
+                  ? "Answers derived strictly from stored deliveries"
+                  : "Demo preview · grounded in sample match records"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+          <div className="space-y-2">
+            <p className="text-[11px] font-semibold text-text-subtle">Suggested questions</p>
+            <div className="flex flex-wrap gap-2">
+              {ASK_SUGGESTED_QUESTIONS.map((suggested) => (
+                <button
+                  key={suggested}
+                  type="button"
+                  disabled={loading}
+                  onClick={() => void submitQuestion(suggested)}
+                  className="rounded-full border border-border bg-surface-raised px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                >
+                  {suggested}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {entries.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-border bg-background/40 p-5 text-center">
+              <Sparkles className="mx-auto size-5 text-accent" aria-hidden="true" />
+              <p className="mt-2 text-sm font-medium text-foreground">
+                Ask about {match.teamA.name} vs {match.teamB.name}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Try asking for the top scorer, current run rate, wickets fallen, or bowling figures.
+                Unsupported questions are refused honestly.
+              </p>
+            </div>
           ) : (
-            <Send className="size-4" aria-hidden="true" />
+            <div className="space-y-3.5">
+              {entries.map((entry) => (
+                <div key={entry.id} className="space-y-2">
+                  <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-primary px-3.5 py-2 text-sm text-primary-foreground">
+                    {entry.question}
+                  </div>
+                  <div
+                    className={
+                      entry.unsupported
+                        ? "max-w-[92%] rounded-2xl rounded-bl-sm border border-warning/35 bg-warning-surface px-4 py-3 text-sm text-foreground"
+                        : "max-w-[92%] rounded-2xl rounded-bl-sm border border-border bg-surface-raised px-4 py-3 text-sm text-foreground"
+                    }
+                  >
+                    {entry.unsupported ? (
+                      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-warning">
+                        <AlertCircle className="size-3.5" aria-hidden="true" />
+                        Insufficient stored data
+                      </p>
+                    ) : (
+                      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-accent">
+                        <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                        Verified match data
+                      </p>
+                    )}
+                    <p className="leading-relaxed">{entry.answer}</p>
+                    {entry.statHighlight && (
+                      <span className="mt-2 inline-block rounded-md bg-background/60 px-2.5 py-0.5 text-xs font-semibold text-accent tabular-stats">
+                        {entry.statHighlight}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           )}
-        </Button>
-      </form>
-    </section>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitQuestion(question);
+          }}
+          className="flex items-center gap-2 border-t border-border bg-surface-raised/40 p-3"
+        >
+          <Input
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Ask about this match…"
+            aria-label="Ask the Match question"
+            className="h-11 border-input bg-background text-sm text-foreground placeholder:text-text-subtle focus-visible:ring-ring"
+          />
+          <Button
+            type="submit"
+            size="icon"
+            disabled={!question.trim() || loading}
+            className="size-11 shrink-0 bg-primary text-primary-foreground hover:bg-primary-hover"
+            aria-label="Submit question"
+          >
+            {loading ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Send className="size-4" aria-hidden="true" />
+            )}
+          </Button>
+        </form>
+      </section>
+    </FadeContent>
   );
 }

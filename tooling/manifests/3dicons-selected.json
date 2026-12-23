@@ -1,0 +1,128 @@
+[
+  {
+    "name": "trophy",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/trophy-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/trophy-dynamic-color.png",
+    "size_bytes": 76874,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "medal",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/medal-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/medal-dynamic-color.png",
+    "size_bytes": 96654,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "crown",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/crow-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/crown-dynamic-color.png",
+    "size_bytes": 124270,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "star",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/star-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/star-dynamic-color.png",
+    "size_bytes": 50293,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "chat",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/chat-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/chat-dynamic-color.png",
+    "size_bytes": 56778,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "chat-bubble",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/chat-bubble-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/chat-bubble-dynamic-color.png",
+    "size_bytes": 55897,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "chat-text",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/chat-text-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/chat-text-dynamic-color.png",
+    "size_bytes": 62832,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "target",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/target-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/target-dynamic-color.png",
+    "size_bytes": 67830,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "fire",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/fire-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/fire-dynamic-color.png",
+    "size_bytes": 59577,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "flash",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/flash-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/flash-dynamic-color.png",
+    "size_bytes": 31167,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "chart",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/chart-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/chart-dynamic-color.png",
+    "size_bytes": 100251,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "tick",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/tick-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/tick-dynamic-color.png",
+    "size_bytes": 31506,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "sphere",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/sphere-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/sphere-dynamic-color.png",
+    "size_bytes": 68815,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  },
+  {
+    "name": "megaphone",
+    "variant": "dynamic-color",
+    "source_url": "https://3dicons.sgp1.cdn.digitaloceanspaces.com/v1/dynamic/color/megaphone-dynamic-color.png",
+    "local_path": "tooling/design-assets/3dicons/selected/megaphone-dynamic-color.png",
+    "size_bytes": 83229,
+    "license": "CC0-1.0",
+    "collection": "3dicons v1 (realvjy/3dicons)"
+  }
+]

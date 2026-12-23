@@ -1,0 +1,31 @@
+{
+  "name": "krikbuzz-live",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Krikbuzz Live — real-time cricket match centre with AI",
+  "engines": {
+    "node": ">=24.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n WEB,API -c blue,green \"pnpm --filter @krikbuzz/web dev\" \"pnpm --filter @krikbuzz/api dev\"",
+    "build": "pnpm -r --if-present build",
+    "lint": "pnpm -r --if-present lint",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test": "pnpm -r --if-present test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "bootstrap:refs": "bash scripts/bootstrap-references.sh",
+    "verify:setup": "bash scripts/verify-setup.sh",
+    "check:env": "bash scripts/check-env.sh"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "eslint": "10.17.0",
+    "prettier": "^3.5.3",
+    "prettier-plugin-tailwindcss": "^0.6.11",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

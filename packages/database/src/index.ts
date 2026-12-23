@@ -11,7 +11,12 @@ export type DatabaseClient = ReturnType<typeof createDatabaseClient>;
  */
 export function createDatabaseClient(connectionString: string) {
   const config = parseDatabaseConfig(connectionString);
-  const pool = new Pool({ connectionString: config.connectionString });
+  const pool = new Pool({
+    connectionString: config.connectionString,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  });
   const db = drizzle(pool, { schema });
   return { pool, db };
 }
@@ -19,3 +24,4 @@ export function createDatabaseClient(connectionString: string) {
 export * from "./config.js";
 export * from "./schema/index.js";
 export * from "./relations/index.js";
+export { and, asc, desc, eq, gt, gte, lt, lte, ne, or, sql } from "drizzle-orm";

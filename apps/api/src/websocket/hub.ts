@@ -253,6 +253,12 @@ export class MatchWebSocketHub {
 
   close(): Promise<void> {
     clearInterval(this.heartbeatTimer);
+    for (const room of this.rooms.values()) {
+      for (const client of room) {
+        client.socket.terminate();
+      }
+    }
+    this.rooms.clear();
     return new Promise((resolve) => {
       this.wss.close(() => resolve());
     });

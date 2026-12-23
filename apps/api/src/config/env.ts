@@ -8,6 +8,11 @@ const envSchema = z.object({
   API_URL: z.string().url().default("http://localhost:4000"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   DATABASE_URL: z.string().optional(),
+  // Explicit opt-in flag for development/test in-memory mode when DATABASE_URL is absent.
+  USE_IN_MEMORY_REPO: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   JWT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   REDIS_URL: z.string().optional(),
@@ -16,8 +21,6 @@ const envSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
   SIMULATOR_INTERVAL_MS: z.coerce.number().int().min(500).max(30_000).default(3000),
-  // Explicit dev-only fallback for moderation when GEMINI_API_KEY is unset.
-  // Defaults to false so moderation is NEVER silently bypassed.
   ALLOW_DEV_MODERATION_FALLBACK: z
     .enum(["true", "false"])
     .default("false")

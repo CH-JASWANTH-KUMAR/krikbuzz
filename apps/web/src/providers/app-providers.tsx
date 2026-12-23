@@ -4,8 +4,17 @@ import * as React from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { IS_DEMO_MODE } from "@/lib/config";
+import { AuthProvider } from "./auth-provider";
 
-export type ConnectionState = "preview" | "live" | "syncing" | "reconnecting" | "offline";
+export type ConnectionState =
+  | "preview"
+  | "connecting"
+  | "live"
+  | "syncing"
+  | "reconnecting"
+  | "offline"
+  | "error";
 
 interface ConnectionContextValue {
   status: ConnectionState;
@@ -36,13 +45,15 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }),
   );
 
-  // Frontend preview phase: clearly defaults to "preview" (no fake live WebSocket claimed).
-  const [status, setStatus] = React.useState<ConnectionState>("preview");
-  const lastSeq = 100;
+  // Demo mode stays explicitly labelled "preview"; real mode starts at "connecting".
+  const [status, setStatus] = React.useState<ConnectionState>(
+    IS_DEMO_MODE ? "preview" : "connecting",
+  );
+  const lastSeq = IS_DEMO_MODE ? 100 : 0;
 
   React.useEffect(() => {
     const handleOffline = () => setStatus("offline");
-    const handleOnline = () => setStatus("preview");
+    const handleOnline = () => setStatus(IS_DEMO_MODE ? "preview" : "connecting");
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
     return () => {
@@ -62,18 +73,20 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider delayDuration={150}>
-        <ConnectionContext.Provider value={value}>
-          {children}
-          <Toaster
-            position="bottom-right"
-            toastOptions={{
-              className:
-                "!bg-surface-raised !text-foreground !border-border !shadow-lg !rounded-xl",
-            }}
-          />
-        </ConnectionContext.Provider>
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider delayDuration={150}>
+          <ConnectionContext.Provider value={value}>
+            {children}
+            <Toaster
+              position="bottom-right"
+              toastOptions={{
+                className:
+                  "!bg-surface-raised !text-foreground !border-border !shadow-lg !rounded-xl",
+              }}
+            />
+          </ConnectionContext.Provider>
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

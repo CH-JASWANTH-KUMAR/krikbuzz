@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { AiProvider } from "../ai/provider.js";
 import type { DeliveryInput, PersistedBall } from "../matches/scoring.js";
 import type { KrikbuzzRepository } from "../../repositories/types.js";
@@ -26,6 +27,7 @@ const OUTCOMES: Array<{
 export class DemoMatchSimulator {
   private timer: NodeJS.Timeout | null = null;
   private tickCount = 0;
+  private readonly holderId = randomUUID();
 
   constructor(
     private readonly repo: KrikbuzzRepository,
@@ -39,17 +41,35 @@ export class DemoMatchSimulator {
     if (this.timer) return;
     this.logger.info({ matchId, intervalMs: this.intervalMs }, "Starting demo match simulator");
     this.timer = setInterval(() => {
-      void this.emitSingleDelivery(matchId).catch((err: unknown) => {
+      void this.tickWithLock(matchId).catch((err: unknown) => {
         this.logger.error({ err, matchId }, "Simulator delivery failed");
       });
     }, this.intervalMs);
     this.timer.unref();
   }
 
+  private async tickWithLock(matchId: string): Promise<void> {
+    if (this.repo.acquireSimulatorLock) {
+      const acquired = await this.repo.acquireSimulatorLock(
+        matchId,
+        this.holderId,
+        Math.max(this.intervalMs * 2, 5_000),
+      );
+      if (!acquired) {
+        this.logger.debug({ matchId }, "Skipping simulator tick — lock held by another instance");
+        return;
+      }
+    }
+    await this.emitSingleDelivery(matchId);
+  }
+
   stop(): void {
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
+    if (this.repo.releaseSimulatorLock) {
+      void this.repo.releaseSimulatorLock("demo", this.holderId).catch(() => {});
+    }
   }
 
   async emitSingleDelivery(matchId = "demo"): Promise<PersistedBall> {

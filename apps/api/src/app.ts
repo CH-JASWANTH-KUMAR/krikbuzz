@@ -248,7 +248,18 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     res.json({ leaderboard });
   });
 
-  // 6. Fan chat (rate limit 5 / 10s + AI moderation HTTP 422)
+  // 6. Fan chat (history + rate limit 5 / 10s + AI moderation HTTP 422)
+  app.get("/api/matches/:id/chat", async (req, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const messages = await repo.listChatMessages(matchId, 50);
+    res.json({ messages });
+  });
+
   app.post("/api/matches/:id/chat", requireAuth, async (req: AuthenticatedRequest, res) => {
     const matchId = String(req.params.id);
     const match = await repo.getMatchById(matchId);

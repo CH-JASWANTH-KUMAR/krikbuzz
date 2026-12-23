@@ -1,15 +1,51 @@
+import bcrypt from "bcryptjs";
 import cors from "cors";
 import express, { type Express } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
-import { healthResponseSchema } from "@krikbuzz/shared";
+import {
+  askMatchSchema,
+  createChatSchema,
+  createPredictionSchema,
+  healthResponseSchema,
+  loginRequestSchema,
+  signupRequestSchema,
+  simulateRequestSchema,
+  sinceQuerySchema,
+} from "@krikbuzz/shared";
 import type { Env } from "./config/env.js";
 import { createErrorHandler, notFoundHandler } from "./middleware/error-handler.js";
+import {
+  UnavailableAiProvider,
+  type AiProvider,
+} from "./modules/ai/provider.js";
+import { signAccessToken } from "./modules/auth/jwt.js";
+import {
+  createRequireAuth,
+  requireRole,
+  type AuthenticatedRequest,
+} from "./modules/auth/middleware.js";
+import { ChatRateLimiter } from "./modules/chat/rate-limiter.js";
+import { deriveInningsScore } from "./modules/matches/scoring.js";
+import { InMemoryRepository, DuplicateError, NotFoundError } from "./repositories/memory.js";
+import type { KrikbuzzRepository } from "./repositories/types.js";
 import type { AppLogger } from "./utils/logger.js";
+import type { MatchWebSocketHub } from "./websocket/hub.js";
 
-export function createApp(env: Env, logger: AppLogger): Express {
+export interface AppDependencies {
+  repo?: KrikbuzzRepository;
+  ai?: AiProvider;
+  hub?: MatchWebSocketHub;
+  onSimulate?: (matchId: string, count: number) => Promise<number[]>;
+}
+
+export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {}): Express {
   const app = express();
+  const repo = deps.repo ?? new InMemoryRepository();
+  const ai = deps.ai ?? new UnavailableAiProvider(env.ALLOW_DEV_MODERATION_FALLBACK);
+  const chatLimiter = new ChatRateLimiter(5, 10_000);
+  const requireAuth = createRequireAuth(() => env.JWT_SECRET);
 
   app.use(helmet());
   app.use(
@@ -29,15 +65,306 @@ export function createApp(env: Env, logger: AppLogger): Express {
   app.use(express.json({ limit: "1mb" }));
   app.use(pinoHttp({ logger }));
 
+  // 1. Health
   app.get("/api/health", (_req, res) => {
-    const payload = healthResponseSchema.parse({
-      status: "ok",
-    });
+    const payload = healthResponseSchema.parse({ status: "ok" });
     res.json(payload);
   });
 
-  // Feature modules (auth, matches, simulator, predictions, leaderboard, chat, ai)
-  // will be mounted here during implementation.
+  // 2. Auth
+  app.post("/api/auth/signup", async (req, res) => {
+    const parsed = signupRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid signup payload." },
+      });
+      return;
+    }
+    if (!env.JWT_SECRET) {
+      res.status(503).json({
+        error: { code: "AUTH_UNAVAILABLE", message: "JWT_SECRET is not configured." },
+      });
+      return;
+    }
+    try {
+      const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+      // Public signup strictly assigns role "fan" server-side.
+      const user = await repo.createUser({
+        email: parsed.data.email,
+        passwordHash,
+        name: parsed.data.name,
+        role: "fan",
+      });
+      const token = await signAccessToken(
+        { sub: user.id, email: user.email, name: user.name, role: user.role },
+        env.JWT_SECRET,
+      );
+      res.status(201).json({
+        token,
+        user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      });
+    } catch (err) {
+      if (err instanceof DuplicateError) {
+        res.status(409).json({
+          error: { code: "EMAIL_EXISTS", message: "Email is already registered." },
+        });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  app.post("/api/auth/login", async (req, res) => {
+    const parsed = loginRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid login payload." },
+      });
+      return;
+    }
+    if (!env.JWT_SECRET) {
+      res.status(503).json({
+        error: { code: "AUTH_UNAVAILABLE", message: "JWT_SECRET is not configured." },
+      });
+      return;
+    }
+    const user = await repo.findUserByEmail(parsed.data.email);
+    if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
+      res.status(401).json({
+        error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password." },
+      });
+      return;
+    }
+    const token = await signAccessToken(
+      { sub: user.id, email: user.email, name: user.name, role: user.role },
+      env.JWT_SECRET,
+    );
+    res.json({
+      token,
+      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    });
+  });
+
+  // 3. Matches & balls
+  app.get("/api/matches", async (_req, res) => {
+    const matchList = await repo.listMatches();
+    const enriched = await Promise.all(
+      matchList.map(async (m) => {
+        const balls = await repo.getBallsSince(m.id, 0);
+        const innScore = deriveInningsScore(balls, m.currentInnings);
+        return {
+          ...m,
+          score: innScore,
+        };
+      }),
+    );
+    res.json({ matches: enriched });
+  });
+
+  app.get("/api/matches/:id/balls", async (req, res) => {
+    const matchId = req.params.id;
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const parsedQuery = sinceQuerySchema.safeParse(req.query);
+    if (!parsedQuery.success) {
+      res.status(400).json({
+        error: { code: "INVALID_QUERY", message: "since must be a non-negative integer." },
+      });
+      return;
+    }
+    const balls = await repo.getBallsSince(matchId, parsedQuery.data.since);
+    res.json({ balls });
+  });
+
+  // 4. Predictions
+  app.post("/api/matches/:id/predictions", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const parsed = createPredictionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid prediction payload." },
+      });
+      return;
+    }
+    const balls = await repo.getBallsSince(matchId, 0);
+    const currentOverStarted = balls.some(
+      (b) =>
+        b.inningsNumber === parsed.data.innings &&
+        b.overNumber >= parsed.data.over,
+    );
+    if (currentOverStarted) {
+      res.status(409).json({
+        error: {
+          code: "PREDICTION_LOCKED",
+          message: "Predictions are locked once the target over has started.",
+        },
+      });
+      return;
+    }
+    try {
+      const prediction = await repo.createPrediction({
+        matchId,
+        userId: req.user!.sub,
+        inningsNumber: parsed.data.innings,
+        overNumber: parsed.data.over,
+        bucket: parsed.data.bucket,
+      });
+      res.status(201).json({ prediction });
+    } catch (err) {
+      if (err instanceof DuplicateError) {
+        res.status(409).json({
+          error: {
+            code: "DUPLICATE_PREDICTION",
+            message: "You have already submitted a prediction for this over.",
+          },
+        });
+        return;
+      }
+      if (err instanceof NotFoundError) {
+        res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+        return;
+      }
+      throw err;
+    }
+  });
+
+  // 5. Leaderboard
+  app.get("/api/matches/:id/leaderboard", async (req, res) => {
+    const matchId = req.params.id;
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const leaderboard = await repo.getLeaderboard(matchId);
+    res.json({ leaderboard });
+  });
+
+  // 6. Fan chat (rate limit 5 / 10s + AI moderation HTTP 422)
+  app.post("/api/matches/:id/chat", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const parsed = createChatSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Message must be between 1 and 500 chars." },
+      });
+      return;
+    }
+    const userId = req.user!.sub;
+    if (!chatLimiter.allow(userId)) {
+      res.status(429).json({
+        error: {
+          code: "RATE_LIMITED",
+          message: "Maximum 5 messages per 10 seconds allowed.",
+        },
+      });
+      return;
+    }
+
+    let moderation;
+    try {
+      moderation = await ai.moderateMessage(parsed.data.text);
+    } catch (err) {
+      logger.warn({ err, matchId }, "AI moderation unavailable");
+      res.status(503).json({
+        error: {
+          code: "MODERATION_UNAVAILABLE",
+          message: "Chat moderation service is not configured or temporarily unavailable.",
+        },
+      });
+      return;
+    }
+
+    if (!moderation.allowed) {
+      res.status(422).json({
+        error: {
+          code: "MODERATION_REJECTED",
+          message: moderation.reason ?? "Message rejected by moderation.",
+        },
+      });
+      return;
+    }
+
+    const message = await repo.createChatMessage({
+      matchId,
+      userId,
+      text: parsed.data.text,
+    });
+    deps.hub?.broadcastChat(message);
+    res.status(201).json({ message });
+  });
+
+  // 7. Ask the Match
+  app.post("/api/matches/:id/ask", async (req, res) => {
+    const matchId = req.params.id;
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const parsed = askMatchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid question payload." },
+      });
+      return;
+    }
+    const balls = await repo.getBallsSince(matchId, 0);
+    const answer = await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings);
+    res.json({ answer });
+  });
+
+  // 8. Admin simulate (strict server-side role enforcement)
+  app.post(
+    "/api/matches/:id/simulate",
+    requireAuth,
+    requireRole("admin"),
+    async (req, res) => {
+      const matchId = String(req.params.id);
+      const match = await repo.getMatchById(matchId);
+      if (!match) {
+        res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+        return;
+      }
+      const parsed = simulateRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({
+          error: { code: "VALIDATION_ERROR", message: "Invalid simulation payload." },
+        });
+        return;
+      }
+      const count = parsed.data?.count ?? 1;
+      if (deps.onSimulate) {
+        const seqs = await deps.onSimulate(matchId, count);
+        res.status(202).json({ matchId, generatedSeqs: seqs });
+        return;
+      }
+      const { ball } = await repo.appendDelivery(matchId, {
+        inningsNumber: match.currentInnings === 2 ? 2 : 1,
+        batterName: "R. Menon",
+        bowlerName: "T. Iqbal",
+        runsBatter: 1,
+        runsExtras: 0,
+        extraType: "none",
+        isWicket: false,
+      });
+      deps.hub?.broadcastBall(ball);
+      res.status(202).json({ matchId, generatedSeqs: [ball.seq] });
+    },
+  );
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

@@ -1,0 +1,82 @@
+import { API_ENDPOINTS, type AskMatchRequest, type AskMatchResponse, type AuthResponse, type LoginRequest, type SendChatRequest, type SignupRequest, type SubmitPredictionRequest } from "./contracts";
+
+const API_BASE =
+  typeof process !== "undefined" && process.env.NEXT_PUBLIC_API_URL
+    ? process.env.NEXT_PUBLIC_API_URL.replace(/\/$/, "")
+    : "http://localhost:4000";
+
+const WS_BASE =
+  typeof process !== "undefined" && process.env.NEXT_PUBLIC_WS_URL
+    ? process.env.NEXT_PUBLIC_WS_URL.replace(/\/$/, "")
+    : "ws://localhost:4000";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    public readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function requestJson<T>(path: string, init: RequestInit = {}, token?: string): Promise<T> {
+  const headers = new Headers(init.headers);
+  headers.set("Content-Type", "application/json");
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    let code = "REQUEST_FAILED";
+    let message = `Request failed with status ${response.status}`;
+    try {
+      const body = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (body.error?.code) code = body.error.code;
+      if (body.error?.message) message = body.error.message;
+    } catch {
+      // Keep generic message
+    }
+    throw new ApiError(response.status, code, message);
+  }
+
+  return (await response.json()) as T;
+}
+
+export const apiClient = {
+  health: () => requestJson<{ status: "ok" }>(API_ENDPOINTS.health),
+  signup: (body: SignupRequest) =>
+    requestJson<AuthResponse>(API_ENDPOINTS.signup, { method: "POST", body: JSON.stringify(body) }),
+  login: (body: LoginRequest) =>
+    requestJson<AuthResponse>(API_ENDPOINTS.login, { method: "POST", body: JSON.stringify(body) }),
+  getMatches: () => requestJson<{ matches: unknown[] }>(API_ENDPOINTS.matches),
+  getMatchBalls: (matchId: string, since = 0) =>
+    requestJson<{ balls: unknown[] }>(API_ENDPOINTS.matchBalls(matchId, since)),
+  submitPrediction: (matchId: string, body: SubmitPredictionRequest, token: string) =>
+    requestJson<{ prediction: unknown }>(
+      API_ENDPOINTS.predictions(matchId),
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  getLeaderboard: (matchId: string) =>
+    requestJson<{ leaderboard: unknown[] }>(API_ENDPOINTS.leaderboard(matchId)),
+  sendChat: (matchId: string, body: SendChatRequest, token: string) =>
+    requestJson<{ message: unknown }>(
+      API_ENDPOINTS.chat(matchId),
+      { method: "POST", body: JSON.stringify(body) },
+      token,
+    ),
+  askMatch: (matchId: string, body: AskMatchRequest) =>
+    requestJson<AskMatchResponse>(API_ENDPOINTS.ask(matchId), {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  buildWebSocketUrl: (matchId: string, since = 0) => `${WS_BASE}${API_ENDPOINTS.wsUrl(matchId, since)}`,
+};

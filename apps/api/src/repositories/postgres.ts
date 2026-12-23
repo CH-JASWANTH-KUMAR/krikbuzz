@@ -185,6 +185,24 @@ export class DrizzleRepository implements KrikbuzzRepository {
     return created;
   }
 
+  async updateMatchState(
+    matchId: string,
+    patch: { currentInnings?: 1 | 2; target?: number | null; status?: MatchRecord["status"] },
+  ): Promise<MatchRecord> {
+    const [updated] = await this.db
+      .update(matches)
+      .set({
+        ...(patch.currentInnings !== undefined ? { currentInnings: patch.currentInnings } : {}),
+        ...(patch.target !== undefined ? { target: patch.target } : {}),
+        ...(patch.status !== undefined ? { status: patch.status } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(matches.id, matchId))
+      .returning();
+    if (!updated) throw new NotFoundError(`Match ${matchId} not found`);
+    return updated;
+  }
+
   async getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]> {
     const rows = await this.db
       .select()
@@ -335,6 +353,15 @@ export class DrizzleRepository implements KrikbuzzRepository {
       }
       throw err;
     }
+  }
+
+  async getUserPredictions(matchId: string, userId: string): Promise<PredictionRecord[]> {
+    const rows = await this.db
+      .select()
+      .from(predictions)
+      .where(and(eq(predictions.matchId, matchId), eq(predictions.userId, userId)))
+      .orderBy(asc(predictions.inningsNumber), asc(predictions.overNumber));
+    return rows.map(mapPredictionRow);
   }
 
   async lockPredictionsForOver(

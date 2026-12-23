@@ -32,6 +32,26 @@ export interface IncomingBallEvent {
   timestamp: string;
 }
 
+export interface IncomingCommentaryEvent {
+  type: "commentary";
+  matchId: string;
+  seq: number;
+  commentary: string;
+}
+
+export interface IncomingPredictionLockEvent {
+  type: "prediction.lock";
+  matchId: string;
+  innings: number;
+  over: number;
+}
+
+export interface IncomingWsErrorEvent {
+  type: "error";
+  code?: string;
+  message?: string;
+}
+
 /**
  * Pure duplicate/out-of-order sequence filter.
  * Accepts an event strictly when its integer `seq` is greater than `lastSeq`.
@@ -44,15 +64,21 @@ export function useLiveMatch({
   matchId,
   initialSeq = 0,
   onBall,
+  onCommentary,
   onChat,
+  onPredictionLock,
   onLeaderboard,
+  onError,
   enabled = !IS_DEMO_MODE,
 }: {
   matchId: string;
   initialSeq?: number;
   onBall?: (event: IncomingBallEvent) => void;
+  onCommentary?: (event: IncomingCommentaryEvent) => void;
   onChat?: (event: unknown) => void;
+  onPredictionLock?: (event: IncomingPredictionLockEvent) => void;
   onLeaderboard?: (event: unknown) => void;
+  onError?: (event: IncomingWsErrorEvent) => void;
   enabled?: boolean;
 }) {
   const [status, setStatus] = React.useState<LiveConnectionState>(
@@ -61,6 +87,12 @@ export function useLiveMatch({
   const [lastSeq, setLastSeq] = React.useState<number>(initialSeq);
   const lastSeqRef = React.useRef<number>(initialSeq);
   const retryAttemptRef = React.useRef<number>(0);
+
+  React.useEffect(() => {
+    if (initialSeq > lastSeqRef.current) {
+      lastSeqRef.current = initialSeq;
+    }
+  }, [initialSeq]);
 
   React.useEffect(() => {
     if (!enabled) return;
@@ -89,7 +121,14 @@ export function useLiveMatch({
       socket.onmessage = (msg) => {
         if (cancelled) return;
         try {
-          const parsed = JSON.parse(String(msg.data)) as { type?: string; seq?: number };
+          const parsed = JSON.parse(String(msg.data)) as {
+            type?: string;
+            seq?: number;
+            matchId?: string;
+            commentary?: unknown;
+            innings?: unknown;
+            over?: unknown;
+          };
           if (parsed.type === "ball" && typeof parsed.seq === "number") {
             if (!shouldAcceptBallSequence(lastSeqRef.current, parsed.seq)) return;
             lastSeqRef.current = parsed.seq;
@@ -98,12 +137,33 @@ export function useLiveMatch({
             onBall?.(parsed as IncomingBallEvent);
             return;
           }
+          // Non-ball events must NEVER advance lastSeqRef.
+          if (
+            parsed.type === "commentary" &&
+            typeof parsed.seq === "number" &&
+            typeof parsed.commentary === "string"
+          ) {
+            onCommentary?.(parsed as IncomingCommentaryEvent);
+            return;
+          }
           if (parsed.type === "chat") {
             onChat?.(parsed);
             return;
           }
+          if (
+            parsed.type === "prediction.lock" &&
+            typeof parsed.innings === "number" &&
+            typeof parsed.over === "number"
+          ) {
+            onPredictionLock?.(parsed as IncomingPredictionLockEvent);
+            return;
+          }
           if (parsed.type === "leaderboard") {
             onLeaderboard?.(parsed);
+            return;
+          }
+          if (parsed.type === "error") {
+            onError?.(parsed as IncomingWsErrorEvent);
           }
         } catch {
           // Ignore malformed frames safely
@@ -145,7 +205,7 @@ export function useLiveMatch({
       window.removeEventListener("offline", handleOffline);
       socket?.close();
     };
-  }, [matchId, enabled, onBall, onChat, onLeaderboard]);
+  }, [matchId, enabled, onBall, onCommentary, onChat, onPredictionLock, onLeaderboard, onError]);
 
   return { status: enabled ? status : "preview", lastSeq };
 }

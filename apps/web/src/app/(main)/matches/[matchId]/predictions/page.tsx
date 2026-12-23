@@ -1,19 +1,11 @@
-import { notFound } from "next/navigation";
-import { PredictionsPanel } from "@/components/predictions/predictions-panel";
-import { getSampleMatchById, SAMPLE_PREDICTIONS } from "@/lib/mocks/fixtures";
+import { Suspense } from "react";
+import { PredictionsClient } from "@/components/match/match-route-clients";
+import { MatchSectionSkeleton } from "@/components/states/view-states";
 
-export default async function PredictionsPage({
-  params,
-}: {
-  params: Promise<{ matchId: string }>;
-}) {
-  const { matchId } = await params;
-  const match = getSampleMatchById(matchId);
-  if (!match) notFound();
-
+export default function PredictionsPage() {
   return (
-    <PredictionsPanel
-      predictions={SAMPLE_PREDICTIONS.filter((p) => p.matchId === match.id || match.id === "demo")}
-    />
+    <Suspense fallback={<MatchSectionSkeleton rows={4} />}>
+      <PredictionsClient />
+    </Suspense>
   );
 }

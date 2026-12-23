@@ -128,6 +128,26 @@ export function deriveInningsScore(
   };
 }
 
+export function isInningsComplete(params: {
+  inningsNumber: number;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  oversPerInnings: number;
+  target: number | null;
+}): { complete: boolean; reason: "all_out" | "overs_complete" | "target_reached" | null } {
+  if (params.inningsNumber === 2 && params.target !== null && params.runs >= params.target) {
+    return { complete: true, reason: "target_reached" };
+  }
+  if (params.wickets >= 10) {
+    return { complete: true, reason: "all_out" };
+  }
+  if (params.legalBalls >= params.oversPerInnings * 6) {
+    return { complete: true, reason: "overs_complete" };
+  }
+  return { complete: false, reason: null };
+}
+
 export function deriveTopScorer(allBalls: PersistedBall[]): { name: string; runs: number; balls: number } | null {
   const map = new Map<string, { runs: number; balls: number }>();
   for (const b of allBalls) {

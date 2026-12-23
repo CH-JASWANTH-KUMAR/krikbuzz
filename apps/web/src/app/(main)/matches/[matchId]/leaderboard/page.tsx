@@ -1,15 +1,11 @@
-import { notFound } from "next/navigation";
-import { LeaderboardTable } from "@/components/leaderboard/leaderboard-table";
-import { getSampleMatchById, SAMPLE_LEADERBOARD } from "@/lib/mocks/fixtures";
+import { Suspense } from "react";
+import { LeaderboardClient } from "@/components/match/match-route-clients";
+import { MatchSectionSkeleton } from "@/components/states/view-states";
 
-export default async function LeaderboardPage({
-  params,
-}: {
-  params: Promise<{ matchId: string }>;
-}) {
-  const { matchId } = await params;
-  const match = getSampleMatchById(matchId);
-  if (!match) notFound();
-
-  return <LeaderboardTable entries={SAMPLE_LEADERBOARD} />;
+export default function LeaderboardPage() {
+  return (
+    <Suspense fallback={<MatchSectionSkeleton rows={5} />}>
+      <LeaderboardClient />
+    </Suspense>
+  );
 }

@@ -180,6 +180,17 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
   });
 
   // 4. Predictions
+  app.get("/api/matches/:id/predictions/me", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const predictions = await repo.getUserPredictions(matchId, req.user!.sub);
+    res.json({ predictions });
+  });
+
   app.post("/api/matches/:id/predictions", requireAuth, async (req: AuthenticatedRequest, res) => {
     const matchId = String(req.params.id);
     const match = await repo.getMatchById(matchId);

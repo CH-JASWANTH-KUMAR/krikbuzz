@@ -1,15 +1,11 @@
-import { notFound } from "next/navigation";
-import { CommentaryFeed } from "@/components/commentary/commentary-feed";
-import { getSampleMatchById } from "@/lib/mocks/fixtures";
+import { Suspense } from "react";
+import { CommentaryClient } from "@/components/match/match-route-clients";
+import { MatchSectionSkeleton } from "@/components/states/view-states";
 
-export default async function CommentaryPage({
-  params,
-}: {
-  params: Promise<{ matchId: string }>;
-}) {
-  const { matchId } = await params;
-  const match = getSampleMatchById(matchId);
-  if (!match) notFound();
-
-  return <CommentaryFeed balls={match.recentBalls} />;
+export default function CommentaryPage() {
+  return (
+    <Suspense fallback={<MatchSectionSkeleton rows={6} />}>
+      <CommentaryClient />
+    </Suspense>
+  );
 }

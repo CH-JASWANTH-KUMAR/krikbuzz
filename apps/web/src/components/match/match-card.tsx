@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { IS_DEMO_MODE } from "@/lib/config";
 import { formatOvers, formatRunRate } from "@/lib/formatters/cricket";
 import type { MatchDetail } from "@/lib/mocks/types";
 import { BallPill } from "./ball-pill";
@@ -20,43 +21,56 @@ export function MatchCard({ match, featured = false }: { match: MatchDetail; fea
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="gap-1.5 border-transparent bg-danger-solid px-2.5 py-0.5 text-xs font-semibold text-white">
               <span className="size-1.5 rounded-full bg-white animate-live-dot" aria-hidden="true" />
-              Live Demo
+              {match.status === "completed" ? "Completed" : IS_DEMO_MODE ? "Live Demo" : "Live"}
             </Badge>
             <span className="text-xs font-medium text-foreground/90">{match.series}</span>
           </div>
-          <span className="rounded-full bg-background/40 px-2.5 py-0.5 text-xs font-medium text-foreground/90">
-            Sample data preview
+          <span className="inline-flex items-center gap-1 rounded-full bg-background/40 px-2.5 py-0.5 text-xs font-medium text-foreground/90">
+            <MapPin className="size-3" aria-hidden="true" />
+            {IS_DEMO_MODE ? "Sample data preview" : match.venue}
           </span>
         </div>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
           <div className="space-y-3">
-            {inn1 && (
-              <div className="flex items-baseline justify-between gap-4 sm:justify-start">
-                <span className="font-score text-xl font-bold text-foreground/85 sm:w-44">
-                  {inn1.teamName}
-                </span>
-                <span className="font-score text-2xl font-bold text-foreground/85 tabular-stats">
-                  {inn1.runs}/{inn1.wickets}{" "}
-                  <span className="font-sans text-sm font-medium text-foreground/75">
-                    ({formatOvers(inn1.legalBalls)})
+            {inn1 && inn2 ? (
+              <>
+                <div className="flex items-baseline justify-between gap-4 sm:justify-start">
+                  <span className="font-score text-xl font-bold text-foreground/85 sm:w-44">
+                    {inn1.teamName}
                   </span>
+                  <span className="font-score text-2xl font-bold text-foreground/85 tabular-stats">
+                    {inn1.runs}/{inn1.wickets}{" "}
+                    <span className="font-sans text-sm font-medium text-foreground/75">
+                      ({formatOvers(inn1.legalBalls)})
+                    </span>
+                  </span>
+                </div>
+                <div className="flex items-baseline justify-between gap-4 sm:justify-start">
+                  <span className="font-score text-2xl font-bold text-foreground sm:w-44 sm:text-3xl">
+                    {inn2.teamName}
+                  </span>
+                  <span className="font-score text-4xl leading-none font-extrabold text-foreground tabular-stats sm:text-5xl">
+                    {inn2.runs}/{inn2.wickets}{" "}
+                    <span className="font-sans text-base font-semibold text-foreground/90">
+                      ({formatOvers(inn2.legalBalls)})
+                    </span>
+                  </span>
+                </div>
+              </>
+            ) : active ? (
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 sm:justify-start">
+                <span className="font-score text-2xl font-bold text-foreground sm:text-3xl">
+                  {active.teamName}
                 </span>
-              </div>
-            )}
-            {inn2 && (
-              <div className="flex items-baseline justify-between gap-4 sm:justify-start">
-                <span className="font-score text-2xl font-bold text-foreground sm:w-44 sm:text-3xl">
-                  {inn2.teamName}
-                </span>
-                <span className="font-score text-4xl leading-none font-extrabold text-foreground tabular-stats sm:text-5xl">
-                  {inn2.runs}/{inn2.wickets}{" "}
+                <span className="font-score text-5xl leading-none font-extrabold text-foreground tabular-stats sm:text-6xl">
+                  {active.runs}/{active.wickets}{" "}
                   <span className="font-sans text-base font-semibold text-foreground/90">
-                    ({formatOvers(inn2.legalBalls)})
+                    ({formatOvers(active.legalBalls)} ov)
                   </span>
                 </span>
               </div>
-            )}
+            ) : null}
             <p className="text-sm font-semibold text-foreground">{match.statusNote}</p>
           </div>
 

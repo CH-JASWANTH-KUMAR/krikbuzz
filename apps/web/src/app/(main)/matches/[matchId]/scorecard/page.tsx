@@ -1,15 +1,11 @@
-import { notFound } from "next/navigation";
-import { ScorecardView } from "@/components/scoreboard/scorecard-view";
-import { getSampleMatchById } from "@/lib/mocks/fixtures";
+import { Suspense } from "react";
+import { ScorecardClient } from "@/components/match/match-route-clients";
+import { MatchSectionSkeleton } from "@/components/states/view-states";
 
-export default async function ScorecardPage({
-  params,
-}: {
-  params: Promise<{ matchId: string }>;
-}) {
-  const { matchId } = await params;
-  const match = getSampleMatchById(matchId);
-  if (!match) notFound();
-
-  return <ScorecardView match={match} />;
+export default function ScorecardPage() {
+  return (
+    <Suspense fallback={<MatchSectionSkeleton rows={6} />}>
+      <ScorecardClient />
+    </Suspense>
+  );
 }

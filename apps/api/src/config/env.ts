@@ -1,5 +1,12 @@
-import "dotenv/config";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
 import { z } from "zod";
+
+// Load monorepo root .env regardless of whether cwd is repo root or apps/api.
+const currentDir = dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: resolve(currentDir, "../../../../.env") });
+dotenv.config(); // Allow apps/api/.env to override locally when present.
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -30,7 +37,12 @@ const envSchema = z.object({
 export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
-  const parsed = envSchema.safeParse(source);
+  const normalized: NodeJS.ProcessEnv = {
+    ...source,
+    // Support PORT fallback if API_PORT is not explicitly provided.
+    API_PORT: source.API_PORT ?? source.PORT,
+  };
+  const parsed = envSchema.safeParse(normalized);
   if (!parsed.success) {
     const formatted = parsed.error.issues
       .map((issue) => `${issue.path.join(".")}: ${issue.message}`)

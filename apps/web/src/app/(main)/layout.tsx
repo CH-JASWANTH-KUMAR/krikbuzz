@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { AppHeader } from "@/components/navigation/app-header";
+import { FooterServiceStatus } from "@/components/navigation/footer-service-status";
 
 export default function MainLayout({ children }: { children: ReactNode }) {
   return (
@@ -13,7 +14,9 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       <footer className="hidden border-t border-border bg-background/80 py-5 md:block">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 text-xs text-text-subtle">
           <span>Krikbuzz Live · Real-time cricket match centre</span>
-          <span>Frontend preview using clearly labelled sample data</span>
+          <Suspense fallback={<span>Checking service status…</span>}>
+            <FooterServiceStatus />
+          </Suspense>
         </div>
       </footer>
     </div>

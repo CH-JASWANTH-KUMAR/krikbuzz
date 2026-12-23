@@ -20,6 +20,7 @@ interface ConnectionContextValue {
   status: ConnectionState;
   lastSeq: number;
   setPreviewStatus: (status: ConnectionState) => void;
+  setLastSeq: (seq: number) => void;
 }
 
 const ConnectionContext = React.createContext<ConnectionContextValue | null>(null);
@@ -45,11 +46,11 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       }),
   );
 
-  // Demo mode stays explicitly labelled "preview"; real mode starts at "connecting".
+  // Demo mode stays explicitly labelled "preview"; real mode starts at "connecting" (never fake "live").
   const [status, setStatus] = React.useState<ConnectionState>(
     IS_DEMO_MODE ? "preview" : "connecting",
   );
-  const lastSeq = IS_DEMO_MODE ? 100 : 0;
+  const [lastSeq, setLastSeq] = React.useState<number>(0);
 
   React.useEffect(() => {
     const handleOffline = () => setStatus("offline");
@@ -67,6 +68,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       status,
       lastSeq,
       setPreviewStatus: setStatus,
+      setLastSeq,
     }),
     [status, lastSeq],
   );

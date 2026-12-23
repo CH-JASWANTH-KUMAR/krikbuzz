@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { AiProvider } from "../ai/provider.js";
-import type { DeliveryInput, PersistedBall } from "../matches/scoring.js";
+import {
+  deriveInningsScore,
+  isInningsComplete,
+  type DeliveryInput,
+  type PersistedBall,
+} from "../matches/scoring.js";
 import type { KrikbuzzRepository } from "../../repositories/types.js";
 import type { AppLogger } from "../../utils/logger.js";
 import type { MatchWebSocketHub } from "../../websocket/hub.js";
@@ -21,6 +26,8 @@ const OUTCOMES: Array<{
   { runsBatter: 4, runsExtras: 0, extraType: "none", isWicket: false },
   { runsBatter: 6, runsExtras: 0, extraType: "none", isWicket: false },
   { runsBatter: 0, runsExtras: 1, extraType: "wide", isWicket: false },
+  { runsBatter: 1, runsExtras: 0, extraType: "none", isWicket: false },
+  { runsBatter: 4, runsExtras: 0, extraType: "none", isWicket: false },
   { runsBatter: 0, runsExtras: 0, extraType: "none", isWicket: true, wicketType: "caught" },
 ];
 
@@ -73,14 +80,77 @@ export class DemoMatchSimulator {
   }
 
   async emitSingleDelivery(matchId = "demo"): Promise<PersistedBall> {
-    const match = await this.repo.ensureDemoMatch();
-    const outcome = OUTCOMES[this.tickCount % OUTCOMES.length]!;
+    let match = await this.repo.ensureDemoMatch();
+    const existingBalls = await this.repo.getBallsSince(matchId, 0);
+    const currentInningsNum: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
+    const currentScore = deriveInningsScore(existingBalls, currentInningsNum);
+
+    const completion = isInningsComplete({
+      inningsNumber: currentInningsNum,
+      runs: currentScore.runs,
+      wickets: currentScore.wickets,
+      legalBalls: currentScore.legalBalls,
+      oversPerInnings: match.oversPerInnings,
+      target: match.target,
+    });
+
+    if (completion.complete) {
+      if (currentInningsNum === 1) {
+        const target = currentScore.runs + 1;
+        match = await this.repo.updateMatchState(matchId, {
+          currentInnings: 2,
+          target,
+          status: "live",
+        });
+        this.hub.broadcastJson(matchId, {
+          type: "match.state",
+          matchId,
+          status: "live",
+          currentInnings: 2,
+          target,
+          reason: completion.reason,
+        });
+        this.logger.info(
+          { matchId, target, reason: completion.reason },
+          "Innings 1 completed — transitioning to Innings 2",
+        );
+      } else {
+        // Mark match completed when Innings 2 ends — never allow wickets > 10 or overs > limit.
+        match = await this.repo.updateMatchState(matchId, {
+          status: "completed",
+        });
+        this.hub.broadcastJson(matchId, {
+          type: "match.state",
+          matchId,
+          status: "completed",
+          currentInnings: 2,
+          target: match.target,
+          reason: completion.reason,
+        });
+        this.logger.info(
+          { matchId, reason: completion.reason },
+          "Demo match completed cleanly — halting further deliveries",
+        );
+        const last = existingBalls[existingBalls.length - 1];
+        if (last) return last;
+      }
+    }
+
+    const activeInnings: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
+    const activeScore = deriveInningsScore(existingBalls, activeInnings);
+    const rawOutcome = OUTCOMES[this.tickCount % OUTCOMES.length]!;
+    // Defensive guard: never emit a wicket if this innings is already at 10 wickets.
+    const outcome =
+      rawOutcome.isWicket && activeScore.wickets >= 10
+        ? { runsBatter: 0, runsExtras: 0, extraType: "none" as const, isWicket: false }
+        : rawOutcome;
+
     const batter = DEMO_BATTERS[this.tickCount % DEMO_BATTERS.length]!;
     const bowler = DEMO_BOWLERS[Math.floor(this.tickCount / 6) % DEMO_BOWLERS.length]!;
     this.tickCount += 1;
 
     const { ball } = await this.repo.appendDelivery(matchId, {
-      inningsNumber: match.currentInnings === 2 ? 2 : 1,
+      inningsNumber: activeInnings,
       batterName: batter,
       bowlerName: bowler,
       runsBatter: outcome.runsBatter,
@@ -91,7 +161,7 @@ export class DemoMatchSimulator {
       dismissedBatter: outcome.isWicket ? batter : null,
     });
 
-    // Lock predictions as soon as the first delivery of an over is persisted.
+    // Lock predictions as soon as the first legal delivery of an over is persisted.
     if (ball.legalBallInOver === 1 && ball.isLegalDelivery) {
       await this.repo.lockPredictionsForOver(matchId, ball.inningsNumber, ball.overNumber);
       this.hub.broadcastJson(matchId, {
@@ -105,10 +175,50 @@ export class DemoMatchSimulator {
     // Broadcast immediately BEFORE async AI commentary so AI never blocks live feed.
     this.hub.broadcastBall(ball);
 
+    // Check if THIS delivery completed the innings (e.g. 10th wicket, final legal ball, or target chased).
+    const postBalls = [...existingBalls, ball];
+    const postScore = deriveInningsScore(postBalls, activeInnings);
+    const postCompletion = isInningsComplete({
+      inningsNumber: activeInnings,
+      runs: postScore.runs,
+      wickets: postScore.wickets,
+      legalBalls: postScore.legalBalls,
+      oversPerInnings: match.oversPerInnings,
+      target: match.target,
+    });
+
+    if (postCompletion.complete) {
+      if (activeInnings === 1) {
+        const target = postScore.runs + 1;
+        await this.repo.updateMatchState(matchId, {
+          currentInnings: 2,
+          target,
+          status: "live",
+        });
+        this.hub.broadcastJson(matchId, {
+          type: "match.state",
+          matchId,
+          status: "live",
+          currentInnings: 2,
+          target,
+          reason: postCompletion.reason,
+        });
+      } else {
+        await this.repo.updateMatchState(matchId, { status: "completed" });
+        this.hub.broadcastJson(matchId, {
+          type: "match.state",
+          matchId,
+          status: "completed",
+          currentInnings: 2,
+          target: match.target,
+          reason: postCompletion.reason,
+        });
+      }
+    }
+
     // If over completed (6th legal ball), settle predictions & broadcast leaderboard.
     if (ball.isLegalDelivery && ball.legalBallInOver === 6) {
-      const allBalls = await this.repo.getBallsSince(matchId, 0);
-      const overRuns = allBalls
+      const overRuns = postBalls
         .filter((b) => b.inningsNumber === ball.inningsNumber && b.overNumber === ball.overNumber)
         .reduce((sum, b) => sum + b.totalRuns, 0);
       await this.repo.settlePredictionsForOver(

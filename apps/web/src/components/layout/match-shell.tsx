@@ -3,47 +3,72 @@
 import * as React from "react";
 import { MessageSquare, Sparkles } from "lucide-react";
 import { AskMatchPanel } from "@/components/ask-match/ask-match-panel";
-import { FanZoneChat } from "@/components/fan-zone/fan-zone-chat";
+import { FanZoneClient } from "@/components/match/match-route-clients";
 import { MatchHero } from "@/components/match/match-hero";
 import { ConnectionIndicator } from "@/components/navigation/connection-indicator";
 import { MatchTabs } from "@/components/navigation/match-tabs";
 import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
+import { EmptyState, ErrorState, HeroSkeleton } from "@/components/states/view-states";
 import { formatOvers } from "@/lib/formatters/cricket";
-import { SAMPLE_CHAT_MESSAGES } from "@/lib/mocks/fixtures";
-import type { MatchDetail } from "@/lib/mocks/types";
+import { useLiveMatchContext } from "@/providers/live-match-provider";
 import { cn } from "@/lib/utils";
 
 export function MatchShell({
-  match,
+  matchId,
   children,
 }: {
-  match: MatchDetail;
+  matchId: string;
   children: React.ReactNode;
 }) {
+  const { match, isLoading, error, refetch } = useLiveMatchContext();
   const heroRef = React.useRef<HTMLElement | null>(null);
   const [showStickyStrip, setShowStickyStrip] = React.useState(false);
   const [railTab, setRailTab] = React.useState<"chat" | "ask">("chat");
-
-  const activeInnings = match.innings.find((i) => i.number === match.currentInnings);
 
   React.useEffect(() => {
     const el = heroRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry) {
-          setShowStickyStrip(!entry.isIntersecting);
-        }
+        if (entry) setShowStickyStrip(!entry.isIntersecting);
       },
       { threshold: 0.05, rootMargin: "-56px 0px 0px 0px" },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [match]);
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto w-full max-w-[1600px] flex-1 space-y-4 px-4 pt-4 pb-24 sm:px-6 md:pb-10">
+        <HeroSkeleton />
+        <MatchTabs matchId={matchId} />
+        <div className="pt-1">{children}</div>
+        <MobileBottomNav matchId={matchId} />
+      </div>
+    );
+  }
+
+  if (error || !match) {
+    return (
+      <div className="mx-auto w-full max-w-[1200px] flex-1 space-y-4 px-4 pt-6 pb-24 sm:px-6">
+        {error ? (
+          <ErrorState title="Match unavailable" description={error} onRetry={refetch} />
+        ) : (
+          <EmptyState
+            title="Match not found"
+            description={`No match with ID "${matchId}" was found.`}
+          />
+        )}
+        <MobileBottomNav matchId="demo" />
+      </div>
+    );
+  }
+
+  const activeInnings = match.innings.find((i) => i.number === match.currentInnings);
 
   return (
     <div className="mx-auto w-full max-w-[1600px] flex-1 px-4 pt-4 pb-24 sm:px-6 md:pb-10">
-      {/* Sticky mobile score strip — shown ONLY once main hero scrolls out of view */}
       {showStickyStrip && activeInnings && (
         <div
           aria-live="polite"
@@ -68,7 +93,6 @@ export function MatchShell({
           <div className="pt-1">{children}</div>
         </div>
 
-        {/* Contextual side rail strictly at 1440px+ so 1280px laptop stays spacious */}
         <aside
           aria-label="Match discussion and AI assistant"
           className="hidden min-[1440px]:block"
@@ -104,7 +128,7 @@ export function MatchShell({
             </div>
 
             {railTab === "chat" ? (
-              <FanZoneChat initialMessages={SAMPLE_CHAT_MESSAGES} compact />
+              <FanZoneClient compact />
             ) : (
               <AskMatchPanel match={match} compact />
             )}

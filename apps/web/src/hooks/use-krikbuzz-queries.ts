@@ -45,6 +45,18 @@ export function useChatHistory(matchId: string) {
   });
 }
 
+export function useMyPredictions(matchId: string, token: string | null) {
+  return useQuery({
+    queryKey: ["my-predictions", matchId],
+    queryFn: () => {
+      if (!token) throw new Error("Authentication required.");
+      return apiClient.getMyPredictions(matchId, token);
+    },
+    enabled: !IS_DEMO_MODE && Boolean(matchId) && Boolean(token),
+    staleTime: 5_000,
+  });
+}
+
 export function useSubmitPrediction(matchId: string, token: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
@@ -53,16 +65,21 @@ export function useSubmitPrediction(matchId: string, token: string | null) {
       return apiClient.submitPrediction(matchId, body, token);
     },
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["my-predictions", matchId] });
       void queryClient.invalidateQueries({ queryKey: ["leaderboard", matchId] });
     },
   });
 }
 
 export function useSendChat(matchId: string, token: string | null) {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: SendChatRequest) => {
       if (!token) throw new Error("Please sign in to post in Fan Zone.");
       return apiClient.sendChat(matchId, body, token);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["chat", matchId] });
     },
   });
 }

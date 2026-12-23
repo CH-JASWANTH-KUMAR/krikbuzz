@@ -1,8 +1,7 @@
 import { Suspense, type ReactNode } from "react";
-import { notFound } from "next/navigation";
 import { MatchShell } from "@/components/layout/match-shell";
 import { HeroSkeleton } from "@/components/states/view-states";
-import { getSampleMatchById } from "@/lib/mocks/fixtures";
+import { LiveMatchProvider } from "@/providers/live-match-provider";
 
 async function MatchShellLoader({
   children,
@@ -12,13 +11,12 @@ async function MatchShellLoader({
   params: Promise<{ matchId: string }>;
 }) {
   const { matchId } = await params;
-  const match = getSampleMatchById(matchId);
 
-  if (!match) {
-    notFound();
-  }
-
-  return <MatchShell match={match}>{children}</MatchShell>;
+  return (
+    <LiveMatchProvider matchId={matchId}>
+      <MatchShell matchId={matchId}>{children}</MatchShell>
+    </LiveMatchProvider>
+  );
 }
 
 export default function MatchLayout({

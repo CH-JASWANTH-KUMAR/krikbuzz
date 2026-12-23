@@ -1,15 +1,11 @@
-import { notFound } from "next/navigation";
-import { AskMatchPanel } from "@/components/ask-match/ask-match-panel";
-import { getSampleMatchById } from "@/lib/mocks/fixtures";
+import { Suspense } from "react";
+import { AskMatchClient } from "@/components/match/match-route-clients";
+import { MatchSectionSkeleton } from "@/components/states/view-states";
 
-export default async function AskMatchPage({
-  params,
-}: {
-  params: Promise<{ matchId: string }>;
-}) {
-  const { matchId } = await params;
-  const match = getSampleMatchById(matchId);
-  if (!match) notFound();
-
-  return <AskMatchPanel match={match} />;
+export default function AskMatchPage() {
+  return (
+    <Suspense fallback={<MatchSectionSkeleton rows={4} />}>
+      <AskMatchClient />
+    </Suspense>
+  );
 }

@@ -18,7 +18,8 @@
     "format:check": "prettier --check .",
     "bootstrap:refs": "bash scripts/bootstrap-references.sh",
     "verify:setup": "bash scripts/verify-setup.sh",
-    "check:env": "bash scripts/check-env.sh"
+    "check:env": "bash scripts/check-env.sh",
+    "dev:ready": "node scripts/dev-ready.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",

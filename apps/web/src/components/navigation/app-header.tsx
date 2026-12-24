@@ -20,7 +20,7 @@ import { ThemeToggle } from "./theme-toggle";
 
 const NAV_ITEMS = [
   { href: "/", label: "Home", match: (p: string) => p === "/" },
-  { href: "/#fixtures", label: "Matches", match: () => false },
+  { href: "/matches", label: "Matches", match: (p: string) => p === "/matches" },
   {
     href: "/matches/demo",
     label: "Demo Centre",

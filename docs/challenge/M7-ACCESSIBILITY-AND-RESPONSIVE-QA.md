@@ -11,19 +11,20 @@
 - **Controlled live announcements:** `aria-live="polite"` used selectively on prediction status, match shell connection banner, and view-state alerts rather than re-announcing the entire scoreboard on every tick.
 - **Landmarks & forms:** Semantic `<header>`, `<nav>`, `<main>`, `<footer>`, labeled form inputs, visible copper focus rings, WCAG 2.2 AA contrast tokens.
 
-## 3. Routes & Viewports Covered
-Prior verified Playwright QA screenshots stored in `docs/design/qa-screenshots/phase-7.0/`:
-- `home-dark-1440x900.png` (Home, dark desktop)
-- `home-dark-390x844.png` (Home, dark mobile)
-- `home-light-1440x900.png` (Home, light desktop)
-- `match-demo-dark-1440x900.png` (Demo Match Centre, dark desktop)
-- `match-demo-light-1440x900.png` (Demo Match Centre, light desktop)
-- `scorecard-dark-1440x900.png` (Scorecard, dark desktop)
-- `scorecard-light-1440x900.png` (Scorecard, light desktop)
-- `login-dark-1440x900.png` (Login, dark desktop)
+## 3. Routes & Viewports Covered (Phase 8.3 Playwright Verification)
+Fresh Playwright screenshots saved in `docs/design/qa-screenshots/phase-8.3/` against live PostgreSQL + Redis + Express API + Next.js 16 production build (**74 real provider matches: 19 live, 55 completed; 1 separate demo**):
 
-**Results:** `console_errors: []`, `page_errors: []`, `overflow: false` across all captured views.
+| Viewport | Overflow | Live Tab Count | Completed Tab Count | Live Cards Rendered | Console / Page Errors |
+| --- | --- | --- | --- | --- | --- |
+| `320 × 700` | **`false`** (`scrollWidth: 320`) | `Live (19)` | `Completed (55)` | **19** | `0 / 0` |
+| `390 × 844` | **`false`** | `Live (19)` | `Completed (55)` | **19** | `0 / 0` |
+| `768 × 1024` | **`false`** | `Live (19)` | `Completed (55)` | **19** | `0 / 0` |
+| `1440 × 900` | **`false`** | `Live (19)` | `Completed (55)` | **19** (also verified tab filter + light theme + `/matches/demo`) | `0 / 0` |
 
-## 4. Known Limitations
-- Full automated Playwright spec running all 15 user journeys in a single CI script against `320×700` and `768×1024` viewports was not added in this pass; prior screenshots cover `390×844` and `1440×900` dark/light modes.
-- Production screen-reader testing (NVDA/VoiceOver) has not been executed manually in this Linux container environment.
+## 4. Fixes Verified in Phase 8.3
+- Fixed `HomeClient` so **all** live provider matches (`19/19`) render in the Live Matches grid rather than only `liveMatches[0]`.
+- Added dedicated `/matches` route (`apps/web/src/app/(main)/matches/page.tsx`).
+- Fixed `320×700` horizontal overflow by constraining the competitions pill strip (`w-full min-w-0 max-w-full overflow-x-auto`) and card grid items (`min-w-0`).
+
+## 5. Known Limitations
+- Manual screen-reader testing (NVDA/VoiceOver) has not been executed inside this Linux container environment.

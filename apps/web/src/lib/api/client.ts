@@ -72,7 +72,19 @@ export const apiClient = {
     requestJson<AuthResponse>(API_ENDPOINTS.signup, { method: "POST", body: JSON.stringify(body) }),
   login: (body: LoginRequest) =>
     requestJson<AuthResponse>(API_ENDPOINTS.login, { method: "POST", body: JSON.stringify(body) }),
-  getMatches: () => requestJson<{ matches: ApiMatchRecord[] }>(API_ENDPOINTS.matches),
+  getMatches: (params?: { source?: string; status?: string; format?: string; limit?: number }) => {
+    const qs = new URLSearchParams();
+    qs.set("limit", String(params?.limit ?? 200));
+    if (params?.source) qs.set("source", params.source);
+    if (params?.status) qs.set("status", params.status);
+    if (params?.format) qs.set("format", params.format);
+    return requestJson<{
+      matches: ApiMatchRecord[];
+      total?: number;
+      lastSyncedAt?: string | null;
+      syncComplete?: boolean;
+    }>(`${API_ENDPOINTS.matches}?${qs.toString()}`);
+  },
   getMatchBalls: (matchId: string, since = 0) =>
     requestJson<{ balls: ApiBallRecord[] }>(API_ENDPOINTS.matchBalls(matchId, since)),
   submitPrediction: (matchId: string, body: SubmitPredictionRequest, token: string) =>

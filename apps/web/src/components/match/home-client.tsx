@@ -31,7 +31,7 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
   return (
     <article
       className={cn(
-        "flex h-full flex-col justify-between rounded-xl border bg-card p-4 transition-colors hover:bg-surface-raised/60",
+        "flex h-full min-w-0 flex-col justify-between rounded-xl border bg-card p-4 transition-colors hover:bg-surface-raised/60",
         isLive ? "border-l-4 border-border border-l-primary" : "border-border",
       )}
     >
@@ -213,8 +213,16 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
   }
 
   const normalizedQuery = search.trim().toLowerCase();
+  const isLiveStatus = (s: ApiMatchRecord["status"]) => s === "live" || s === "innings_break";
+
+  const totalLiveCount = providerMatches.filter((m) => isLiveStatus(m.status)).length;
+  const totalUpcomingCount = providerMatches.filter((m) => m.status === "upcoming").length;
+  const totalCompletedCount = providerMatches.filter((m) => m.status === "completed").length;
+
   const filtered = providerMatches.filter((m) => {
-    if (statusFilter !== "all" && m.status !== statusFilter) return false;
+    if (statusFilter === "live" && !isLiveStatus(m.status)) return false;
+    if (statusFilter === "upcoming" && m.status !== "upcoming") return false;
+    if (statusFilter === "completed" && m.status !== "completed") return false;
     if (formatFilter !== "all" && m.format.toUpperCase() !== formatFilter) return false;
     if (normalizedQuery) {
       const hay = `${m.teamAName} ${m.teamBName} ${m.series} ${m.venue}`.toLowerCase();
@@ -223,18 +231,22 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
     return true;
   });
 
-  const liveMatches = providerMatches.filter(
-    (m) => m.status === "live" || m.status === "innings_break",
-  );
+  const liveMatches = providerMatches.filter((m) => isLiveStatus(m.status));
+  const filteredLiveMatches = filtered.filter((m) => isLiveStatus(m.status));
   const upcomingMatches = filtered.filter((m) => m.status === "upcoming");
   const completedMatches = filtered.filter((m) => m.status === "completed");
   const featuredLive = liveMatches[0] ?? null;
   const featuredLiveDetail = featuredLive ? buildMatchDetailFromApi(featuredLive, []) : null;
 
   const competitions = [...new Set(providerMatches.map((m) => m.series))].sort();
+  const latestSyncIso =
+    matchesQuery.data?.lastSyncedAt ??
+    providerMatches.find((m) => m.lastSyncedAt)?.lastSyncedAt ??
+    null;
+  const latestSyncLabel = formatShortSync(latestSyncIso);
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8">
       {/* Editorial Top Section — Featured Real Live Match OR Honest No-Live State */}
       <section aria-labelledby="home-hero-heading">
         {featuredLive && featuredLiveDetail ? (
@@ -292,7 +304,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
       </section>
 
       {/* Search & Filter Toolbar (Real backend records only) */}
-      <section id="fixtures" aria-label="Discover cricket matches" className="space-y-4">
+      <section id="fixtures" aria-label="Discover cricket matches" className="min-w-0 space-y-4">
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 sm:max-w-sm">
             <Search
@@ -309,20 +321,27 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1" role="group" aria-label="Filter by status">
-              {(["all", "live", "upcoming", "completed"] as const).map((st) => (
+            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by status">
+              {(
+                [
+                  { id: "all", label: `All (${providerMatches.length})` },
+                  { id: "live", label: `Live (${totalLiveCount})` },
+                  { id: "upcoming", label: `Upcoming (${totalUpcomingCount})` },
+                  { id: "completed", label: `Completed (${totalCompletedCount})` },
+                ] as const
+              ).map((tab) => (
                 <button
-                  key={st}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(st)}
+                  onClick={() => setStatusFilter(tab.id)}
                   className={cn(
-                    "rounded-md border px-2.5 py-1 text-xs font-semibold capitalize transition-colors",
-                    statusFilter === st
+                    "rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors tabular-stats",
+                    statusFilter === tab.id
                       ? "border-primary bg-primary text-primary-foreground"
                       : "border-border bg-surface-raised text-secondary-foreground hover:bg-surface-hover hover:text-foreground",
                   )}
                 >
-                  {st}
+                  {tab.label}
                 </button>
               ))}
             </div>
@@ -351,7 +370,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
 
         {/* Active Tournaments Summary Strip */}
         {competitions.length > 0 && (
-          <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="no-scrollbar flex w-full min-w-0 max-w-full items-center gap-2 overflow-x-auto pb-1">
             <span className="shrink-0 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
               Competitions:
             </span>
@@ -388,6 +407,29 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
           />
         ) : (
           <div className="space-y-8">
+            {filteredLiveMatches.length > 0 && (
+              <section aria-labelledby="live-grid-heading" className="space-y-3">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2
+                    id="live-grid-heading"
+                    className="font-score text-xl font-bold tracking-wide text-foreground"
+                  >
+                    Live Matches ({filteredLiveMatches.length})
+                  </h2>
+                  {latestSyncLabel && (
+                    <span className="text-xs text-muted-foreground tabular-stats">
+                      Last synced {latestSyncLabel}
+                    </span>
+                  )}
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {filteredLiveMatches.map((m) => (
+                    <ProviderMatchCard key={m.id} match={m} />
+                  ))}
+                </div>
+              </section>
+            )}
+
             {upcomingMatches.length > 0 && (
               <section aria-labelledby="upcoming-heading" className="space-y-3">
                 <h2

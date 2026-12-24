@@ -3,17 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  ClipboardList,
-  LogIn,
-  LogOut,
-  MessageSquare,
-  Radio,
-  ShieldCheck,
-  Sparkles,
-  Target,
-  UserCircle2,
-} from "lucide-react";
+import { LogIn, LogOut, Radio, ShieldCheck, UserCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -26,39 +16,16 @@ import {
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { ConnectionIndicator } from "./connection-indicator";
+import { ThemeToggle } from "./theme-toggle";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Matches", match: (p: string) => p === "/" },
+  { href: "/", label: "Home", match: (p: string) => p === "/" },
+  { href: "/#fixtures", label: "Matches", match: () => false },
   {
     href: "/matches/demo",
-    label: "Live Match",
+    label: "Demo Centre",
     icon: Radio,
-    isLive: true,
-    match: (p: string) => p === "/matches/demo",
-  },
-  {
-    href: "/matches/demo/scorecard",
-    label: "Scorecard",
-    icon: ClipboardList,
-    match: (p: string) => p.startsWith("/matches/demo/scorecard"),
-  },
-  {
-    href: "/matches/demo/commentary",
-    label: "Commentary",
-    icon: MessageSquare,
-    match: (p: string) => p.startsWith("/matches/demo/commentary"),
-  },
-  {
-    href: "/matches/demo/predictions",
-    label: "Predictions",
-    icon: Target,
-    match: (p: string) => p.startsWith("/matches/demo/predictions"),
-  },
-  {
-    href: "/matches/demo/ask",
-    label: "Ask Match",
-    icon: Sparkles,
-    match: (p: string) => p.startsWith("/matches/demo/ask"),
+    match: (p: string) => p.startsWith("/matches/demo"),
   },
 ] as const;
 
@@ -67,7 +34,7 @@ export function AppHeader() {
   const { user, isAuthenticated, logout } = useAuth();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-border bg-navigation/95 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-5 lg:gap-7">
           <Link
@@ -85,10 +52,7 @@ export function AppHeader() {
             </span>
           </Link>
 
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-0.5 md:flex"
-          >
+          <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
             {NAV_ITEMS.map((item) => {
               const active = item.match(pathname);
               const Icon = "icon" in item ? item.icon : null;
@@ -98,23 +62,12 @@ export function AppHeader() {
                   href={item.href}
                   className={cn(
                     "relative inline-flex h-14 items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                    active
-                      ? "text-foreground"
-                      : "text-muted-foreground hover:text-foreground",
-                    item.href === "/matches/demo/commentary" && "hidden lg:inline-flex",
-                    item.href === "/matches/demo/ask" && "hidden xl:inline-flex",
+                    active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   {Icon && (
                     <Icon
-                      className={cn(
-                        "size-3.5",
-                        "isLive" in item && item.isLive
-                          ? "text-danger"
-                          : active
-                            ? "text-accent"
-                            : "text-text-subtle",
-                      )}
+                      className={cn("size-3.5", active ? "text-accent" : "text-muted-foreground")}
                       aria-hidden="true"
                     />
                   )}
@@ -122,7 +75,7 @@ export function AppHeader() {
                   {active && (
                     <span
                       aria-hidden="true"
-                      className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-accent"
+                      className="absolute inset-x-2.5 bottom-0 h-[2px] rounded-full bg-primary"
                     />
                   )}
                 </Link>
@@ -131,13 +84,15 @@ export function AppHeader() {
           </nav>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <span className="hidden sm:inline-flex">
             <ConnectionIndicator />
           </span>
           <span className="inline-flex sm:hidden">
             <ConnectionIndicator compact />
           </span>
+
+          <ThemeToggle />
 
           {isAuthenticated && user ? (
             <span className="hidden text-xs font-semibold text-foreground md:inline-flex">

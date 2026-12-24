@@ -6,6 +6,7 @@
 
 @theme inline {
   --color-background: var(--background);
+  --color-navigation: var(--navigation);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
@@ -15,7 +16,7 @@
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--surface-raised);
-  --color-secondary-foreground: var(--foreground);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -55,61 +56,116 @@
   --radius-2xl: calc(var(--radius) * 1.75);
 }
 
-:root {
+/* Dark theme — Charcoal black + warm white + muted copper (ZERO blue/navy) */
+:root,
+html.dark {
   color-scheme: dark;
 
-  /* Core Crickchamp-inspired navy/blue baseline */
-  --background: #07152b;
-  --foreground: #f5f8ff;
+  --background: #0d0f10;
+  --navigation: #101213;
+  --foreground: #f4f1ea;
+  --secondary-foreground: #b6b2a9;
 
-  --card: #0c2040;
-  --card-foreground: #f5f8ff;
+  --card: #181b1c;
+  --card-foreground: #f4f1ea;
 
-  --popover: #10274c;
-  --popover-foreground: #f5f8ff;
+  --popover: #222627;
+  --popover-foreground: #f4f1ea;
 
-  --surface-raised: #122b50;
-  --surface-hover: #183a6a;
-  --surface-selected: #173d73;
+  --surface-raised: #222627;
+  --surface-hover: #2b3031;
+  --surface-selected: #2b3031;
 
-  --primary: #0b67f0;
-  --primary-hover: #1766d8;
+  --primary: #b8734e;
+  --primary-hover: #d49a72;
   --primary-foreground: #ffffff;
 
-  --accent: #31a6ff;
-  /* WCAG 2.2 AA fix: #07152B on #31A6FF gives 6.58:1 (white fails at 2.62:1) */
-  --accent-foreground: #07152b;
+  --accent: #d49a72;
+  --accent-foreground: #0d0f10;
 
-  --muted: #142b4b;
-  --muted-foreground: #afc1dc;
+  --muted: #222627;
+  --muted-foreground: #89877f;
 
-  --text-subtle: #8297b3;
-  --border: #233b5f;
-  /* WCAG 2.2 SC 1.4.11 fix: raised from #345174 to meet >=3:1 boundary contrast on #07152B & #0C2040 */
-  --input: #5275a0;
-  --ring: #65a7ff;
+  --text-subtle: #89877f;
+  --border: #353a3b;
+  --input: #3d4445;
+  --ring: #d49a72;
 
-  --success: #31b879;
-  --danger: #ff7385;
-  --danger-solid: #c82e4b;
-  --warning: #f2b84b;
+  --success: #8dbb91;
+  --danger: #d97770;
+  --danger-solid: #a9443e;
+  --warning: #d9ab67;
 
-  /* Supporting broadcast tokens */
-  --match-hero-start: #0b2b57;
-  --match-hero-middle: #124c91;
-  --match-hero-end: #0879f9;
+  /* Neutral charcoal hero tokens (zero blue) */
+  --match-hero-start: #181b1c;
+  --match-hero-middle: #222627;
+  --match-hero-end: #2b3031;
 
-  --event-four: #3185ff;
-  --event-six: #49a5ff;
-  --event-wicket: #ff7385;
-  --event-dot: #8297b3;
+  --event-four: #d49a72;
+  --event-six: #e5b895;
+  --event-wicket: #d97770;
+  --event-dot: #89877f;
 
-  --live-indicator: #ff7385;
-  --success-surface: #123b35;
-  --warning-surface: #45351b;
-  --danger-surface: #431f2a;
+  --live-indicator: #d97770;
+  --success-surface: #1b281d;
+  --warning-surface: #2d2518;
+  --danger-surface: #2e1b1a;
 
   --radius: 0.75rem;
+}
+
+/* Light theme — Neutral warm off-white + charcoal ink + muted copper */
+html.light {
+  color-scheme: light;
+
+  --background: #f7f7f4;
+  --navigation: #ffffff;
+  --foreground: #17191a;
+  --secondary-foreground: #666b6b;
+
+  --card: #ffffff;
+  --card-foreground: #17191a;
+
+  --popover: #ffffff;
+  --popover-foreground: #17191a;
+
+  --surface-raised: #efefea;
+  --surface-hover: #e8e6e0;
+  --surface-selected: #e8e6e0;
+
+  --primary: #a85e3a;
+  --primary-hover: #8f4c2f;
+  --primary-foreground: #ffffff;
+
+  --accent: #a85e3a;
+  --accent-foreground: #ffffff;
+
+  --muted: #efefea;
+  --muted-foreground: #666b6b;
+
+  --text-subtle: #666b6b;
+  --border: #e4e4de;
+  --input: #d8d8d1;
+  --ring: #a85e3a;
+
+  --success: #367b4c;
+  --danger: #c94d52;
+  --danger-solid: #b23b40;
+  --warning: #a97828;
+
+  --match-hero-start: #ffffff;
+  --match-hero-middle: #f4f2ec;
+  --match-hero-end: #efefea;
+
+  --event-four: #a85e3a;
+  --event-six: #8f4c2f;
+  --event-wicket: #c94d52;
+  --event-dot: #898d89;
+
+  --live-indicator: #c94d52;
+  --success-surface: #eaf3ec;
+  --warning-surface: #f7efdf;
+  --danger-surface: #f9eaea;
 }
 
 @layer base {
@@ -124,33 +180,25 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased selection:bg-primary/40 selection:text-white;
+    @apply bg-background text-foreground font-sans antialiased selection:bg-primary/30 selection:text-foreground;
     overflow-x: clip;
   }
 }
 
-/* Broadcast utility classes */
+/* Broadcast utility classes — neutral charcoal/light with copper accent */
 .match-hero-gradient {
-  background:
-    linear-gradient(
-      115deg,
-      rgba(7, 21, 43, 0.36) 0%,
-      rgba(7, 21, 43, 0.14) 52%,
-      rgba(7, 21, 43, 0.32) 100%
-    ),
-    linear-gradient(
-      130deg,
-      var(--match-hero-start) 0%,
-      var(--match-hero-middle) 54%,
-      var(--match-hero-end) 100%
-    );
+  background: linear-gradient(
+    135deg,
+    var(--match-hero-start) 0%,
+    var(--match-hero-middle) 55%,
+    var(--match-hero-end) 100%
+  );
 }
 
 .tabular-stats {
   font-variant-numeric: tabular-nums;
 }
 
-/* Hide scrollbars cleanly for horizontal mobile tab bars */
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -159,7 +207,6 @@
   display: none;
 }
 
-/* Safe-area padding helper for mobile fixed bars */
 .pb-safe {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

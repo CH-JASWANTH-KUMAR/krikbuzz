@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /**
  * Adapted from @react-bits/SpotlightCard-TS-TW (official shadcn registry).
- * Tailored to Krikbuzz's dark navy/blue surface tokens with zero external dependencies
+ * Tailored to Krikbuzz's charcoal/copper surface tokens with zero external dependencies
  * and full `prefers-reduced-motion` compliance.
  */
 export interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement> {
@@ -15,7 +15,7 @@ export interface SpotlightCardProps extends React.HTMLAttributes<HTMLDivElement>
 export function SpotlightCard({
   className,
   children,
-  spotlightColor = "rgba(49, 166, 255, 0.14)",
+  spotlightColor = "rgba(212, 154, 114, 0.10)",
   onPointerMove,
   onPointerLeave,
   ...props

@@ -2,6 +2,7 @@ import type { MatchStatus, PredictionBucket, UserRole } from "@krikbuzz/shared";
 import type {
   MatchSource,
   NormalizedMatchSummary,
+  NormalizedScoreLine,
 } from "../modules/cricket-data/models/normalized-cricket-data.js";
 import type { DeliveryInput, PersistedBall } from "../modules/matches/scoring.js";
 
@@ -28,6 +29,7 @@ export interface MatchRecord {
   scheduledAt?: Date | null;
   bbbEnabled?: boolean;
   hasSquad?: boolean;
+  scores?: NormalizedScoreLine[];
   lastSyncedAt?: Date | null;
   teamAName: string;
   teamACode: string;

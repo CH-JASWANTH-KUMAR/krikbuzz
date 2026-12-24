@@ -19,6 +19,14 @@ export interface ApiMatchCapabilities {
   dataFreshness: "fresh" | "stale" | "unknown";
 }
 
+export interface ApiProviderScoreLine {
+  inningsLabel: string;
+  inningsNumber: number;
+  runs: number;
+  wickets: number;
+  overs: number;
+}
+
 export interface ApiMatchRecord {
   id: string;
   series: string;
@@ -40,6 +48,7 @@ export interface ApiMatchRecord {
   nextSeq: number;
   target: number | null;
   oversPerInnings: number;
+  scores?: ApiProviderScoreLine[];
   score?: ApiInningsScore;
   capabilities?: ApiMatchCapabilities;
 }

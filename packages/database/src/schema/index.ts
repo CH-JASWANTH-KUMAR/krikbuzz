@@ -59,6 +59,7 @@ export const matches = pgTable(
     scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
     bbbEnabled: boolean("bbb_enabled").notNull().default(false),
     hasSquad: boolean("has_squad").notNull().default(false),
+    scoresJson: jsonb("scores_json"),
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     teamAName: text("team_a_name").notNull(),
     teamACode: text("team_a_code").notNull(),

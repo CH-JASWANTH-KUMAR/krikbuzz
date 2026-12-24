@@ -15,7 +15,10 @@ import {
   users,
   type DatabaseClient,
 } from "@krikbuzz/database";
-import type { NormalizedMatchSummary } from "../modules/cricket-data/models/normalized-cricket-data.js";
+import type {
+  NormalizedMatchSummary,
+  NormalizedScoreLine,
+} from "../modules/cricket-data/models/normalized-cricket-data.js";
 import {
   classifyRunBucket,
   computeNextBallCoordinates,
@@ -83,6 +86,27 @@ function mapPredictionRow(row: typeof predictions.$inferSelect): PredictionRecor
   };
 }
 
+function parseScoresJson(raw: unknown): NormalizedScoreLine[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .map((item, idx) => ({
+      inningsLabel: typeof item.inningsLabel === "string" ? item.inningsLabel : `Innings ${idx + 1}`,
+      inningsNumber: typeof item.inningsNumber === "number" ? item.inningsNumber : idx + 1,
+      runs: typeof item.runs === "number" ? item.runs : 0,
+      wickets: typeof item.wickets === "number" ? item.wickets : 0,
+      overs: typeof item.overs === "number" ? item.overs : 0,
+    }));
+}
+
+function mapMatchRow(row: typeof matches.$inferSelect): MatchRecord {
+  const { scoresJson, ...rest } = row;
+  return {
+    ...rest,
+    scores: parseScoresJson(scoresJson),
+  };
+}
+
 export class DrizzleRepository implements KrikbuzzRepository {
   private readonly db: DatabaseClient["db"];
   private readonly pool: DatabaseClient["pool"];
@@ -129,12 +153,13 @@ export class DrizzleRepository implements KrikbuzzRepository {
   }
 
   async listMatches(): Promise<MatchRecord[]> {
-    return this.db.select().from(matches).orderBy(asc(matches.createdAt));
+    const rows = await this.db.select().from(matches).orderBy(asc(matches.createdAt));
+    return rows.map(mapMatchRow);
   }
 
   async getMatchById(matchId: string): Promise<MatchRecord | null> {
     const [row] = await this.db.select().from(matches).where(eq(matches.id, matchId)).limit(1);
-    return row ?? null;
+    return row ? mapMatchRow(row) : null;
   }
 
   async ensureDemoMatch(): Promise<MatchRecord> {
@@ -722,6 +747,7 @@ export class DrizzleRepository implements KrikbuzzRepository {
         scheduledAt,
         bbbEnabled: summary.bbbEnabled,
         hasSquad: summary.hasSquad,
+        scoresJson: summary.scores,
         lastSyncedAt,
         teamAName: summary.teamA.name,
         teamACode: summary.teamA.code,
@@ -744,6 +770,8 @@ export class DrizzleRepository implements KrikbuzzRepository {
           scheduledAt,
           bbbEnabled: summary.bbbEnabled,
           hasSquad: summary.hasSquad,
+          // Preserve previously valid scores if a partial response omits them.
+          ...(summary.scores.length > 0 ? { scoresJson: summary.scores } : {}),
           lastSyncedAt,
           teamAName: summary.teamA.name,
           teamACode: summary.teamA.code,
@@ -756,6 +784,6 @@ export class DrizzleRepository implements KrikbuzzRepository {
       .returning();
 
     if (!row) throw new Error("Provider match upsert returned no row.");
-    return row;
+    return mapMatchRow(row);
   }
 }

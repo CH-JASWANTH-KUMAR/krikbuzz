@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useMatches } from "@/hooks/use-krikbuzz-queries";
 import { buildMatchDetailFromApi } from "@/lib/api/mappers";
-import type { ApiMatchRecord } from "@/lib/api/types";
+import type { ApiMatchRecord, ApiProviderScoreLine } from "@/lib/api/types";
 import { IS_DEMO_MODE } from "@/lib/config";
 import { SAMPLE_MATCHES } from "@/lib/mocks/fixtures";
 import { cn } from "@/lib/utils";
@@ -23,10 +23,37 @@ function formatShortSync(iso?: string | null): string | null {
   return d.toISOString().slice(11, 16) + " UTC";
 }
 
+function formatScoreLine(score: ApiProviderScoreLine): string {
+  const ov = Number.isFinite(score.overs) ? ` (${score.overs} ov)` : "";
+  return `${score.runs}/${score.wickets}${ov}`;
+}
+
+function matchTeamScore(
+  scores: ApiProviderScoreLine[],
+  teamName: string,
+  otherTeamName: string,
+): ApiProviderScoreLine | null {
+  const target = teamName.trim().toLowerCase();
+  const other = otherTeamName.trim().toLowerCase();
+  // Prefer an exact single-team match (handles CricAPI labels like "Philippines,Singapore Inning 1").
+  const exact = scores.find((s) => {
+    const label = s.inningsLabel.toLowerCase();
+    return label.includes(target) && !label.includes(other);
+  });
+  if (exact) return exact;
+  return scores.find((s) => s.inningsLabel.toLowerCase().includes(target)) ?? null;
+}
+
 function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
   const isLive = match.status === "live" || match.status === "innings_break";
   const isUpcoming = match.status === "upcoming";
   const syncLabel = formatShortSync(match.lastSyncedAt);
+  const scores = match.scores ?? [];
+  const hasAnyScore = scores.length > 0;
+  const teamAScore = matchTeamScore(scores, match.teamAName, match.teamBName);
+  const teamBScore = matchTeamScore(scores, match.teamBName, match.teamAName);
+  const fallbackA = teamAScore ?? (!teamBScore && scores[0] ? scores[0] : null);
+  const fallbackB = teamBScore ?? (scores.length >= 2 ? scores[1]! : null);
 
   return (
     <article
@@ -66,6 +93,15 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
                 {match.teamAName}
               </span>
             </div>
+            {fallbackA ? (
+              <span className="shrink-0 font-score text-base font-bold text-foreground tabular-stats">
+                {formatScoreLine(fallbackA)}
+              </span>
+            ) : isLive ? (
+              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                {hasAnyScore ? "Yet to bat" : "Score pending"}
+              </span>
+            ) : null}
           </div>
 
           <div className="flex items-center justify-between gap-3">
@@ -77,8 +113,23 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
                 {match.teamBName}
               </span>
             </div>
+            {fallbackB ? (
+              <span className="shrink-0 font-score text-base font-bold text-foreground tabular-stats">
+                {formatScoreLine(fallbackB)}
+              </span>
+            ) : isLive ? (
+              <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                {hasAnyScore ? "Yet to bat" : "Score pending"}
+              </span>
+            ) : null}
           </div>
         </div>
+
+        {!hasAnyScore && !isUpcoming && (
+          <p className="mt-2 text-[11px] font-medium text-muted-foreground">
+            {isLive ? "Innings not started / score unavailable" : "Score unavailable"}
+          </p>
+        )}
 
         <p className="mt-3 text-xs font-medium text-secondary-foreground">
           {match.statusText || match.tossSummary || "Status pending"}

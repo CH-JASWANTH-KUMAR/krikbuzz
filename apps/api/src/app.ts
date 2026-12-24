@@ -218,12 +218,14 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
         const balls = await repo.getBallsSince(m.id, 0);
         const innScore = deriveInningsScore(balls, m.currentInnings, m.cycleNumber ?? 1);
         const isSimulated = (m.source ?? "simulated") === "simulated";
+        const providerScores = m.scores ?? [];
         return {
           ...m,
           source: m.source ?? "simulated",
+          scores: providerScores,
           score: innScore,
           capabilities: {
-            hasScore: isSimulated || balls.length > 0 || m.status !== "upcoming",
+            hasScore: isSimulated || balls.length > 0 || providerScores.length > 0,
             hasScorecard: isSimulated || m.status !== "upcoming",
             hasBallByBall: isSimulated || Boolean(m.bbbEnabled),
             hasSquad: Boolean(m.hasSquad),
@@ -255,13 +257,15 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     const balls = await repo.getBallsSince(match.id, 0);
     const innScore = deriveInningsScore(balls, match.currentInnings, match.cycleNumber ?? 1);
     const isSimulated = (match.source ?? "simulated") === "simulated";
+    const providerScores = match.scores ?? [];
     res.json({
       match: {
         ...match,
         source: match.source ?? "simulated",
+        scores: providerScores,
         score: innScore,
         capabilities: {
-          hasScore: isSimulated || balls.length > 0 || match.status !== "upcoming",
+          hasScore: isSimulated || balls.length > 0 || providerScores.length > 0,
           hasScorecard: isSimulated || match.status !== "upcoming",
           hasBallByBall: isSimulated || Boolean(match.bbbEnabled),
           hasSquad: Boolean(match.hasSquad),

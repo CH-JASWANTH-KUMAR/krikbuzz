@@ -186,6 +186,7 @@ function cmdMigrate() {
         for (const file of [
           "0001_cricket_data_provider.sql",
           "0002_demo_cycles_and_summaries.sql",
+          "0003_provider_scores_json.sql",
         ]) {
           const sqlPath = path.join(ROOT, "packages/database/src/migrations", file);
           if (fs.existsSync(sqlPath)) {

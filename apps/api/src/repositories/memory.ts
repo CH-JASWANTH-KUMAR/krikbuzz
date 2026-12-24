@@ -421,6 +421,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
       scheduledAt: summary.scheduledAt ? new Date(summary.scheduledAt) : null,
       bbbEnabled: summary.bbbEnabled,
       hasSquad: summary.hasSquad,
+      scores: summary.scores.length > 0 ? summary.scores : (existing?.scores ?? []),
       lastSyncedAt: new Date(summary.lastSyncedAt),
       teamAName: summary.teamA.name,
       teamACode: summary.teamA.code,

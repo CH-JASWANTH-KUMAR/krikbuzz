@@ -47,6 +47,7 @@ function normalizeFormat(raw?: string): string {
 
 export function normalizeCricApiStatus(raw: RawCricApiMatch): MatchStatus {
   const text = (raw.status ?? "").toLowerCase();
+  const hasScores = Array.isArray(raw.score) && raw.score.length > 0;
   if (
     raw.matchEnded ||
     /\b(won by|won|abandoned|cancelled|canceled|no result|match tied|tied|match drawn|draw)\b/.test(
@@ -65,6 +66,12 @@ export function normalizeCricApiStatus(raw: RawCricApiMatch): MatchStatus {
       text.includes("delay")
     ) {
       return "innings_break";
+    }
+    // CricAPI often retains toss text (e.g. "Haryana opt to bowl") even while play is live.
+    // Classify toss-only with NO score yet as "upcoming" (starting soon), and toss + score as "live".
+    const isTossOnly = /\b(opt to bat|opt to bowl|won the toss|elected to)\b/.test(text);
+    if (isTossOnly && !hasScores) {
+      return "upcoming";
     }
     return "live";
   }

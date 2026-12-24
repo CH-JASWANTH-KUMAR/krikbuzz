@@ -9,8 +9,8 @@ import type {
 export interface CricketDataProvider {
   readonly name: string;
   isConfigured(): boolean;
-  getLiveMatches(): Promise<ProviderResult<NormalizedMatchSummary[]>>;
-  getUpcomingMatches(): Promise<ProviderResult<NormalizedMatchSummary[]>>;
+  getLiveMatches(onBeforePage?: () => void): Promise<ProviderResult<NormalizedMatchSummary[]>>;
+  getUpcomingMatches(onBeforePage?: () => void): Promise<ProviderResult<NormalizedMatchSummary[]>>;
   getRecentMatches(): Promise<ProviderResult<NormalizedMatchSummary[]>>;
   getMatchDetails(externalMatchId: string): Promise<ProviderResult<NormalizedMatchSummary | null>>;
   getMatchScorecard(

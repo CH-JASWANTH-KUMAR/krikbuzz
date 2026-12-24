@@ -17,7 +17,7 @@ flowchart LR
   CricAPI["CricketData.org / CricAPI v1"] -->|"separate provider_live source"| PG
 ```
 
-- **External provider separation:** Real CricketData.org fixtures use `source = "provider_live"`. The demo simulator runs strictly on `matchId = "demo"` (`source = "simulated"`). Fake deliveries are never injected into real matches.
+- **External provider separation:** Real CricketData.org fixtures use `source = "provider_live"` (72/72 `/currentMatches` synced across 3 pages into PostgreSQL: 17 live, 55 completed; see [REAL-CRICKET-DATA-INGESTION.md](file:///home/chjaswanthkumar/projects/Krickbuzz/docs/challenge/REAL-CRICKET-DATA-INGESTION.md)). The demo simulator runs strictly on `matchId = "demo"` (`source = "simulated"`). Fake deliveries are never injected into real matches.
 - **Persistence before broadcast:** Every ball event is written inside a PostgreSQL transaction locking the `matches` row (`FOR UPDATE`), assigned a monotonically increasing integer `seq`, and updated atomically in `innings` aggregates **before** WebSocket fan-out.
 
 ## 2. Continuous Demo Match Cycles

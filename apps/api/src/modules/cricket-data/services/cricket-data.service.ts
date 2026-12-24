@@ -10,6 +10,19 @@ import type { CricketDataCacheService } from "./cricket-data-cache.service.js";
 import type { CricketDataQuotaService, QuotaStatusSnapshot } from "./cricket-data-quota.service.js";
 import type { CricketDataSyncService, SyncSummary } from "./cricket-data-sync.service.js";
 
+export interface LastSyncDiagnostics {
+  lastSyncStartedAt: string | null;
+  lastSyncCompletedAt: string | null;
+  lastSuccessfulSyncAt: string | null;
+  syncComplete: boolean;
+  paginationCompleteUnconfirmed: boolean;
+  pagesRequested: number;
+  rowsReceived: number;
+  providerTotalRows: number | null;
+  upserted: number;
+  computedAdaptiveIntervalMs: number;
+}
+
 export interface CricketDataStatusResponse {
   enabled: boolean;
   configured: boolean;
@@ -23,6 +36,7 @@ export interface CricketDataStatusResponse {
   cacheEntries: number;
   lastCacheRefreshAt: string | null;
   quota: QuotaStatusSnapshot;
+  lastSync: LastSyncDiagnostics;
 }
 
 export interface CompetitionCoverageRow {
@@ -35,7 +49,33 @@ export interface CompetitionCoverageRow {
   hasSquadCount: number;
 }
 
+export function computeAdaptiveRefreshIntervalMs(
+  usableDailyHits: number,
+  expectedPagesPerFullSync: number,
+  minIntervalMs = 15 * 60_000,
+): number {
+  const pages = Math.max(1, expectedPagesPerFullSync);
+  if (usableDailyHits <= 0) return 24 * 60 * 60_000;
+  const maxFullSyncsPerDay = Math.max(1, Math.floor(usableDailyHits / pages));
+  const rawMs = Math.ceil((24 * 60 * 60_000) / maxFullSyncsPerDay);
+  return Math.max(minIntervalMs, rawMs);
+}
+
 export class CricketDataService {
+  private lastSync: LastSyncDiagnostics = {
+    lastSyncStartedAt: null,
+    lastSyncCompletedAt: null,
+    lastSuccessfulSyncAt: null,
+    syncComplete: false,
+    paginationCompleteUnconfirmed: false,
+    pagesRequested: 0,
+    rowsReceived: 0,
+    providerTotalRows: null,
+    upserted: 0,
+    computedAdaptiveIntervalMs: 60 * 60_000,
+  };
+  private readonly syncInFlight = new Set<string>();
+
   constructor(
     private readonly provider: CricketDataProvider,
     private readonly cache: CricketDataCacheService,
@@ -124,24 +164,82 @@ export class CricketDataService {
 
   async syncCurrentMatches(forceRefresh = false): Promise<SyncSummary | null> {
     if (!this.config.enabled || !this.provider.isConfigured()) return null;
-    const result = await this.fetchWithCacheAndQuota<NormalizedMatchSummary[]>(
-      "currentMatches",
-      this.config.liveRefreshMs,
-      () => this.provider.getLiveMatches(),
-      forceRefresh,
-    );
-    return this.sync.persistMatches(result.data);
+    if (this.syncInFlight.has("currentMatches")) {
+      this.logger.debug("Skipping overlapping currentMatches sync");
+      return null;
+    }
+    this.syncInFlight.add("currentMatches");
+    const startedAt = new Date().toISOString();
+    let pagesCharged = 0;
+
+    try {
+      const result = await this.fetchWithCacheAndQuota<NormalizedMatchSummary[]>(
+        "currentMatches",
+        this.config.liveRefreshMs,
+        () =>
+          this.provider.getLiveMatches(() => {
+            const check = this.quota.canRequest(1);
+            if (!check.allowed) {
+              throw new Error(check.reason ?? "Daily quota reserve reached mid-pagination.");
+            }
+            this.quota.recordAttempt(1);
+            pagesCharged += 1;
+          }),
+        forceRefresh,
+        0, // Charged accurately per page inside onBeforePage callback.
+      );
+      const summary = await this.sync.persistMatches(result.data);
+      const completedAt = new Date().toISOString();
+      const pagesRequested = result.meta.pagesRequested ?? pagesCharged;
+      const quotaSnap = this.quota.getStatus();
+      const adaptiveMs = computeAdaptiveRefreshIntervalMs(
+        quotaSnap.usableDailyLimit,
+        Math.max(pagesRequested, 1),
+      );
+      this.lastSync = {
+        lastSyncStartedAt: startedAt,
+        lastSyncCompletedAt: completedAt,
+        lastSuccessfulSyncAt: result.meta.stale ? this.lastSync.lastSuccessfulSyncAt : completedAt,
+        syncComplete: Boolean(result.meta.syncComplete && !result.meta.stale),
+        paginationCompleteUnconfirmed: Boolean(result.meta.paginationCompleteUnconfirmed),
+        pagesRequested,
+        rowsReceived: result.meta.rowsReceived ?? result.data.length,
+        providerTotalRows: result.meta.providerTotalRows ?? null,
+        upserted: summary.upserted,
+        computedAdaptiveIntervalMs: adaptiveMs,
+      };
+      return summary;
+    } finally {
+      this.syncInFlight.delete("currentMatches");
+    }
   }
 
   async syncUpcomingMatches(forceRefresh = false): Promise<SyncSummary | null> {
     if (!this.config.enabled || !this.provider.isConfigured()) return null;
-    const result = await this.fetchWithCacheAndQuota<NormalizedMatchSummary[]>(
-      "upcomingMatches",
-      this.config.upcomingRefreshMs,
-      () => this.provider.getUpcomingMatches(),
-      forceRefresh,
-    );
-    return this.sync.persistMatches(result.data);
+    if (this.syncInFlight.has("upcomingMatches")) {
+      this.logger.debug("Skipping overlapping upcomingMatches sync");
+      return null;
+    }
+    this.syncInFlight.add("upcomingMatches");
+    try {
+      const result = await this.fetchWithCacheAndQuota<NormalizedMatchSummary[]>(
+        "upcomingMatches",
+        this.config.upcomingRefreshMs,
+        () =>
+          this.provider.getUpcomingMatches(() => {
+            const check = this.quota.canRequest(1);
+            if (!check.allowed) {
+              throw new Error(check.reason ?? "Daily quota reserve reached mid-pagination.");
+            }
+            this.quota.recordAttempt(1);
+          }),
+        forceRefresh,
+        0,
+      );
+      return this.sync.persistMatches(result.data);
+    } finally {
+      this.syncInFlight.delete("upcomingMatches");
+    }
   }
 
   async getMatchScorecard(externalMatchId: string): Promise<ProviderResult<NormalizedMatchScorecard | null>> {
@@ -169,6 +267,7 @@ export class CricketDataService {
       cacheEntries: this.cache.size(),
       lastCacheRefreshAt: this.cache.getLastFetchedAt(),
       quota: this.quota.getStatus(),
+      lastSync: this.lastSync,
     };
   }
 

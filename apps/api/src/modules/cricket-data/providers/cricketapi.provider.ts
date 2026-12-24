@@ -139,31 +139,68 @@ export class CricketDataOrgProvider implements CricketDataProvider {
   }
 
   /**
-   * Safe offset-based pagination for CricAPI v1 list endpoints (page size 25).
-   * Stops when `totalRows` is reached, a page returns empty, or `maxPages` is hit.
+   * Safe offset-based pagination for CricAPI v1 list endpoints.
+   * Dynamically advances offset by the number of returned records, guards against
+   * repeated offsets, handles changing `totalRows`, and records structured sync stats.
    */
   private async fetchPagedMatches(
     endpoint: "/currentMatches" | "/matches",
     maxPages: number,
+    onBeforePage?: () => void,
   ): Promise<ProviderResult<NormalizedMatchSummary[]>> {
     const byId = new Map<string, NormalizedMatchSummary>();
+    const seenOffsets = new Set<number>();
     let offset = 0;
+    let pagesRequested = 0;
+    let rowsReceived = 0;
+    let providerTotalRows: number | null = null;
+    let syncComplete = false;
+    let paginationCompleteUnconfirmed = false;
     let lastQuota: ProviderQuotaInfo | undefined;
     let lastFetchedAt = new Date().toISOString();
 
     for (let page = 0; page < maxPages; page += 1) {
+      if (seenOffsets.has(offset)) {
+        break;
+      }
+      seenOffsets.add(offset);
+      onBeforePage?.();
+
       const res = await this.request(endpoint, { offset: String(offset) });
+      pagesRequested += 1;
       lastQuota = res.quota;
       lastFetchedAt = res.fetchedAt;
+
+      const rawCount = Array.isArray(res.data) ? res.data.length : 0;
+      rowsReceived += rawCount;
       const items = parseCricApiMatchList(res.data, this.name, res.fetchedAt);
       for (const item of items) {
         byId.set(item.externalMatchId, item);
       }
-      offset += items.length;
-      const totalRows = typeof res.quota?.totalRows === "number" ? res.quota.totalRows : null;
-      if (items.length === 0) break;
-      if (totalRows !== null && offset >= totalRows) break;
-      if (items.length < 25) break;
+
+      if (typeof res.quota?.totalRows === "number") {
+        providerTotalRows = res.quota.totalRows;
+      }
+
+      if (rawCount === 0) {
+        syncComplete = providerTotalRows === null ? false : offset >= providerTotalRows;
+        if (providerTotalRows === null) paginationCompleteUnconfirmed = true;
+        break;
+      }
+
+      offset += rawCount;
+
+      if (providerTotalRows !== null) {
+        if (offset >= providerTotalRows) {
+          syncComplete = true;
+          break;
+        }
+      } else if (rawCount < 25) {
+        // Provider omitted totalRows; conservative termination on partial page.
+        paginationCompleteUnconfirmed = true;
+        syncComplete = false;
+        break;
+      }
     }
 
     return {
@@ -173,17 +210,22 @@ export class CricketDataOrgProvider implements CricketDataProvider {
         endpoint,
         quota: lastQuota,
         fetchedAt: lastFetchedAt,
+        pagesRequested,
+        rowsReceived,
+        providerTotalRows,
+        syncComplete,
+        paginationCompleteUnconfirmed,
       },
     };
   }
 
-  async getLiveMatches(): Promise<ProviderResult<NormalizedMatchSummary[]>> {
-    return this.fetchPagedMatches("/currentMatches", 5);
+  async getLiveMatches(onBeforePage?: () => void): Promise<ProviderResult<NormalizedMatchSummary[]>> {
+    return this.fetchPagedMatches("/currentMatches", 10, onBeforePage);
   }
 
-  async getUpcomingMatches(): Promise<ProviderResult<NormalizedMatchSummary[]>> {
+  async getUpcomingMatches(onBeforePage?: () => void): Promise<ProviderResult<NormalizedMatchSummary[]>> {
     // Cap /matches at 2 pages by default because totalRows can exceed 17,000 fixtures.
-    const paged = await this.fetchPagedMatches("/matches", 2);
+    const paged = await this.fetchPagedMatches("/matches", 2, onBeforePage);
     return {
       data: paged.data.filter((m) => m.status === "upcoming"),
       meta: paged.meta,

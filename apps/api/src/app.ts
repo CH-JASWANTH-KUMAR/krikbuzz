@@ -177,6 +177,8 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     const compFilter =
       typeof req.query.competition === "string" ? req.query.competition.trim().toLowerCase() : "";
     const sourceFilter = typeof req.query.source === "string" ? req.query.source.trim() : "";
+    const searchFilter =
+      typeof req.query.search === "string" ? req.query.search.trim().toLowerCase() : "";
 
     let matchList = await repo.listMatches();
     if (statusFilter) matchList = matchList.filter((m) => m.status === statusFilter);
@@ -187,11 +189,28 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     if (sourceFilter) {
       matchList = matchList.filter((m) => (m.source ?? "simulated") === sourceFilter);
     }
+    if (searchFilter) {
+      matchList = matchList.filter(
+        (m) =>
+          m.teamAName.toLowerCase().includes(searchFilter) ||
+          m.teamBName.toLowerCase().includes(searchFilter) ||
+          m.teamACode.toLowerCase().includes(searchFilter) ||
+          m.teamBCode.toLowerCase().includes(searchFilter) ||
+          m.series.toLowerCase().includes(searchFilter) ||
+          m.venue.toLowerCase().includes(searchFilter),
+      );
+    }
 
     const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 100;
+    const pageRaw = typeof req.query.page === "string" ? Number(req.query.page) : 0;
     const offsetRaw = typeof req.query.offset === "string" ? Number(req.query.offset) : 0;
     const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 100;
-    const offset = Number.isInteger(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+    const offset =
+      Number.isInteger(pageRaw) && pageRaw > 0
+        ? (pageRaw - 1) * limit
+        : Number.isInteger(offsetRaw) && offsetRaw >= 0
+          ? offsetRaw
+          : 0;
     const sliced = matchList.slice(offset, offset + limit);
 
     const enriched = await Promise.all(
@@ -214,7 +233,16 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
         };
       }),
     );
-    res.json({ matches: enriched, total: matchList.length, limit, offset });
+    const cricketStatus = deps.cricketData?.getStatus();
+    res.json({
+      matches: enriched,
+      total: matchList.length,
+      limit,
+      offset,
+      page: Math.floor(offset / limit) + 1,
+      lastSyncedAt: cricketStatus?.lastSync.lastSuccessfulSyncAt ?? null,
+      syncComplete: cricketStatus?.lastSync.syncComplete ?? false,
+    });
   });
 
   app.get("/api/matches/:id", async (req, res) => {

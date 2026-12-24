@@ -129,6 +129,11 @@ export interface ProviderResponseMeta {
   fetchedAt: string;
   fromCache?: boolean;
   stale?: boolean;
+  pagesRequested?: number;
+  rowsReceived?: number;
+  providerTotalRows?: number | null;
+  syncComplete?: boolean;
+  paginationCompleteUnconfirmed?: boolean;
 }
 
 export interface ProviderResult<T> {

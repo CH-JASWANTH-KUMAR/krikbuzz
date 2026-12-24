@@ -45,14 +45,13 @@ function normalizeFormat(raw?: string): string {
   return value.toUpperCase();
 }
 
-function normalizeStatus(raw: RawCricApiMatch): MatchStatus {
+export function normalizeCricApiStatus(raw: RawCricApiMatch): MatchStatus {
   const text = (raw.status ?? "").toLowerCase();
   if (
     raw.matchEnded ||
-    text.includes("abandoned") ||
-    text.includes("cancelled") ||
-    text.includes("no result") ||
-    text.includes("won by")
+    /\b(won by|won|abandoned|cancelled|canceled|no result|match tied|tied|match drawn|draw)\b/.test(
+      text,
+    )
   ) {
     return "completed";
   }
@@ -61,10 +60,15 @@ function normalizeStatus(raw: RawCricApiMatch): MatchStatus {
       text.includes("innings break") ||
       text.includes("stumps") ||
       text.includes("lunch") ||
-      text.includes("tea")
+      text.includes("tea") ||
+      text.includes("rain") ||
+      text.includes("delay")
     ) {
       return "innings_break";
     }
+    return "live";
+  }
+  if (text.includes("live") || text.includes("in progress")) {
     return "live";
   }
   return "upcoming";
@@ -129,7 +133,7 @@ export function parseCricApiMatch(
     series: extractSeriesFromName(matchName),
     name: matchName,
     format: normalizeFormat(raw.matchType),
-    status: normalizeStatus(raw),
+    status: normalizeCricApiStatus(raw),
     statusText: raw.status ?? "",
     venue: raw.venue ?? "Venue TBA",
     scheduledAt: parseUtcTimestamp(raw),

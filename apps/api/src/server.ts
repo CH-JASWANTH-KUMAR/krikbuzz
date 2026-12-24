@@ -9,6 +9,8 @@ import { CricketDataCacheService } from "./modules/cricket-data/services/cricket
 import { CricketDataQuotaService } from "./modules/cricket-data/services/cricket-data-quota.service.js";
 import { CricketDataSyncService } from "./modules/cricket-data/services/cricket-data-sync.service.js";
 import { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
+import { LocalEventBus, type RealtimeEventBus } from "./modules/realtime/event-bus.js";
+import { RedisEventBus } from "./modules/realtime/redis-bus.js";
 import { DemoMatchSimulator } from "./modules/simulator/engine.js";
 import { InMemoryRepository } from "./repositories/memory.js";
 import { DrizzleRepository } from "./repositories/postgres.js";
@@ -52,6 +54,37 @@ async function bootstrap(): Promise<void> {
     );
   }
 
+  // Enforce explicit production Redis requirement when configured.
+  const redisRequired = env.REDIS_REQUIRED || env.NODE_ENV === "production";
+  if (redisRequired && !env.REDIS_URL) {
+    logger.fatal(
+      "REDIS_URL is required in production (or when REDIS_REQUIRED=true). Refusing to start in single-instance local-only mode.",
+    );
+    process.exit(1);
+  }
+
+  const eventBus: RealtimeEventBus = env.REDIS_URL
+    ? new RedisEventBus({
+        redisUrl: env.REDIS_URL,
+        appEnv: env.APP_ENV ?? env.NODE_ENV,
+        logger,
+      })
+    : new LocalEventBus();
+
+  try {
+    await eventBus.start();
+    logger.info(
+      { mode: eventBus.mode, instanceId: eventBus.instanceId },
+      "Realtime event bus ready",
+    );
+  } catch (err) {
+    logger.fatal(
+      { err: err instanceof Error ? err.message : String(err), mode: eventBus.mode },
+      "Failed to start realtime event bus",
+    );
+    process.exit(1);
+  }
+
   const refs: {
     hub?: MatchWebSocketHub;
     simulator?: DemoMatchSimulator;
@@ -88,6 +121,7 @@ async function bootstrap(): Promise<void> {
   const app = createApp(env, logger, {
     repo,
     ai,
+    eventBus,
     cricketData,
     get hub() {
       return refs.hub;
@@ -104,7 +138,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const server = createServer(app);
-  refs.hub = new MatchWebSocketHub(server, repo, logger);
+  refs.hub = new MatchWebSocketHub(server, repo, logger, eventBus);
   refs.simulator = new DemoMatchSimulator(repo, refs.hub, ai, logger, env.SIMULATOR_INTERVAL_MS);
   refs.cricketScheduler = new CricketDataScheduler(cricketData, logger, {
     liveMs: env.CRICKET_API_LIVE_REFRESH_MS,
@@ -135,6 +169,7 @@ async function bootstrap(): Promise<void> {
     refs.cricketScheduler?.stop();
     void refs.hub
       ?.close()
+      .then(() => eventBus.close())
       .then(() => repo.close?.())
       .then(() => {
         server.close((err) => {

@@ -29,6 +29,7 @@ import {
 import { ChatRateLimiter } from "./modules/chat/rate-limiter.js";
 import type { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
 import { deriveInningsScore } from "./modules/matches/scoring.js";
+import type { RealtimeEventBus } from "./modules/realtime/event-bus.js";
 import { InMemoryRepository, DuplicateError, NotFoundError } from "./repositories/memory.js";
 import type { KrikbuzzRepository } from "./repositories/types.js";
 import type { AppLogger } from "./utils/logger.js";
@@ -38,6 +39,7 @@ export interface AppDependencies {
   repo?: KrikbuzzRepository;
   ai?: AiProvider;
   hub?: MatchWebSocketHub;
+  eventBus?: RealtimeEventBus;
   cricketData?: CricketDataService;
   onSimulate?: (matchId: string, count: number) => Promise<number[]>;
 }
@@ -67,10 +69,30 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
   app.use(express.json({ limit: "1mb" }));
   app.use(pinoHttp({ logger }));
 
-  // 1. Health
+  // 1. Health (exact Round 2 contract preserved)
   app.get("/api/health", (_req, res) => {
     const payload = healthResponseSchema.parse({ status: "ok" });
     res.json(payload);
+  });
+
+  // 1b. Operational readiness & Redis Pub/Sub status (separate from /api/health)
+  app.get("/api/ready", (_req, res) => {
+    const realtime = deps.eventBus
+      ? deps.eventBus.getStatus()
+      : {
+          mode: "local" as const,
+          redisConfigured: false,
+          connected: true,
+          publisherStatus: "not_configured" as const,
+          subscriberStatus: "not_configured" as const,
+          lastConnectedAt: null,
+          instanceId: "standalone",
+        };
+    const isReady = realtime.connected || !env.REDIS_REQUIRED;
+    res.status(isReady ? 200 : 503).json({
+      ready: isReady,
+      realtime,
+    });
   });
 
   // 2. Auth

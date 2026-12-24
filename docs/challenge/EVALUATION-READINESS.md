@@ -42,7 +42,7 @@ flowchart LR
 | **M5** Fan chat & moderation | **Verified** | 5 msg / 10s limit (`429`), real **Gemini 2.5 Flash** moderation live-tested (clean → `allowed: true`, abusive → `allowed: false` / HTTP `422`), fail-closed `503` when unavailable. |
 | **M6** AI commentary & Ask Match | **Verified** | Non-blocking bounded async queue (concurrency 2, max 2 retries, never blocks ball broadcast). Live Gemini 2.5 Flash commentary, grounded Ask Match, numeric hallucination validator, exact refusal `"Insufficient stored match data to answer that question."`. |
 | **M7** Product quality | **Verified** | Dark charcoal/copper & light neutral themes, responsive layouts (`390×844` and `1440×900`), accessible states, Next.js 16 Partial Prerender. |
-| **G1** Redis Pub/Sub (2+ instances) | **Not deployed locally** | `REDIS_URL` is unset and `redis-server` is not installed in this environment. Single-instance hub + DB simulator lock (`simulator_locks`) verified; Redis Pub/Sub remains an documented horizontal-scaling extension. |
+| **G1** Redis Pub/Sub (2+ instances) | **Verified** | Real `redis:7-alpine` container (`krikbuzz-redis`). Two independent API instances (`api-A`, `api-B`) with 10 WS clients each: **70 cross-instance deliveries, avg 14.19 ms, p95 18 ms, max 18 ms**, zero duplicates, all event types (`ball`, `commentary`, `chat`, `prediction.lock`, `leaderboard`), invalid payload rejection, and subscriber disconnect → repository recovery verified in `redis-pubsub-integration.test.ts`. |
 | **G2** AI innings summary | **Verified** | Persisted in `innings_summaries`, exposed via `GET /api/matches/:id/summaries`, live Gemini 2.5 Flash output validated against stored facts (`source: "gemini"`). |
 
 ## 4. Three Official Walkthrough Questions

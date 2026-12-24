@@ -5,10 +5,16 @@ import { FooterServiceStatus } from "@/components/navigation/footer-service-stat
 export default function MainLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-background">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+      >
+        Skip to main content
+      </a>
       <Suspense fallback={<div className="h-14 border-b border-border bg-background" />}>
         <AppHeader />
       </Suspense>
-      <main className="flex flex-1 flex-col">
+      <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
         <Suspense fallback={<div className="flex-1 bg-background" />}>{children}</Suspense>
       </main>
       <footer className="hidden border-t border-border bg-background/80 py-5 md:block">

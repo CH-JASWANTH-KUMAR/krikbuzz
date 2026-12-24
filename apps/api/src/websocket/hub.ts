@@ -2,6 +2,8 @@ import type { Server } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import { WS_EVENTS } from "@krikbuzz/shared";
 import type { PersistedBall } from "../modules/matches/scoring.js";
+import type { RealtimeEventBus } from "../modules/realtime/event-bus.js";
+import type { DistributedEventType, RealtimeEnvelope } from "../modules/realtime/event-schema.js";
 import type { ChatRecord, KrikbuzzRepository } from "../repositories/types.js";
 import type { AppLogger } from "../utils/logger.js";
 
@@ -74,12 +76,17 @@ export function toBallWireEvent(ball: PersistedBall): BallWireEvent {
 export class MatchWebSocketHub {
   private readonly wss: WebSocketServer;
   private readonly rooms = new Map<string, Set<ManagedClient>>();
+  private readonly lastSeenBallSeq = new Map<string, number>();
   private readonly heartbeatTimer: NodeJS.Timeout;
+  private readonly unsubscribeBus?: () => void;
+  private readonly unsubscribeReconnect?: () => void;
+  private readonly reconcilingMatches = new Set<string>();
 
   constructor(
     server: Server,
     private readonly repo: KrikbuzzRepository,
     private readonly logger: AppLogger,
+    private readonly eventBus?: RealtimeEventBus,
   ) {
     this.wss = new WebSocketServer({
       server,
@@ -91,8 +98,82 @@ export class MatchWebSocketHub {
       void this.handleConnection(socket, req.url ?? "/ws");
     });
 
+    if (this.eventBus) {
+      this.unsubscribeBus = this.eventBus.subscribe((envelope) => {
+        this.handleBusEnvelope(envelope);
+      });
+      this.unsubscribeReconnect = this.eventBus.onReconnect(() => {
+        return this.reconcileActiveRooms();
+      });
+    }
+
     this.heartbeatTimer = setInterval(() => this.runHeartbeat(), HEARTBEAT_INTERVAL_MS);
     this.heartbeatTimer.unref();
+  }
+
+  private handleBusEnvelope(envelope: RealtimeEnvelope): void {
+    if (envelope.type === WS_EVENTS.BALL) {
+      const seq = envelope.seq ?? (typeof envelope.payload.seq === "number" ? envelope.payload.seq : 0);
+      const last = this.lastSeenBallSeq.get(envelope.matchId);
+      if (last !== undefined && seq > last + 1) {
+        this.logger.warn(
+          { matchId: envelope.matchId, expectedSeq: last + 1, receivedSeq: seq },
+          "Sequence gap detected — recovering missed balls from repository",
+        );
+        void this.recoverMissedBalls(envelope.matchId, last);
+        return;
+      }
+      if (last !== undefined && seq <= last) {
+        // Duplicate or stale ball event suppressed.
+        return;
+      }
+      if (seq > 0) this.lastSeenBallSeq.set(envelope.matchId, seq);
+      this.deliverBallWireLocally(envelope.matchId, envelope.payload as unknown as BallWireEvent);
+      return;
+    }
+
+    this.deliverJsonLocally(envelope.matchId, envelope.payload);
+  }
+
+  private async recoverMissedBalls(matchId: string, sinceSeq: number): Promise<void> {
+    if (this.reconcilingMatches.has(matchId)) return;
+    this.reconcilingMatches.add(matchId);
+    try {
+      const missed = await this.repo.getBallsSince(matchId, sinceSeq);
+      let recovered = 0;
+      for (const ball of missed) {
+        const last = this.lastSeenBallSeq.get(matchId) ?? sinceSeq;
+        if (ball.seq <= last) continue;
+        this.lastSeenBallSeq.set(matchId, ball.seq);
+        this.deliverBallWireLocally(matchId, toBallWireEvent(ball));
+        recovered += 1;
+      }
+      if (recovered > 0) {
+        this.logger.info({ matchId, sinceSeq, recovered }, "Recovery completed");
+      }
+    } catch (err) {
+      this.logger.error(
+        { matchId, sinceSeq, error: err instanceof Error ? err.message : String(err) },
+        "Ball recovery from repository failed",
+      );
+    } finally {
+      this.reconcilingMatches.delete(matchId);
+    }
+  }
+
+  async reconcileActiveRooms(): Promise<void> {
+    const matchIds = [...this.rooms.keys()];
+    for (const matchId of matchIds) {
+      const room = this.rooms.get(matchId);
+      if (!room || room.size === 0) continue;
+      let minSeq = this.lastSeenBallSeq.get(matchId) ?? Infinity;
+      for (const client of room) {
+        if (client.lastSentSeq < minSeq) minSeq = client.lastSentSeq;
+      }
+      if (Number.isFinite(minSeq)) {
+        await this.recoverMissedBalls(matchId, minSeq);
+      }
+    }
   }
 
   private async handleConnection(socket: WebSocket, rawUrl: string): Promise<void> {
@@ -168,6 +249,11 @@ export class MatchWebSocketHub {
         client.lastSentSeq = ev.seq;
       }
 
+      const prevMax = this.lastSeenBallSeq.get(matchId);
+      if (prevMax === undefined || client.lastSentSeq > prevMax) {
+        this.lastSeenBallSeq.set(matchId, client.lastSentSeq);
+      }
+
       // Step 5: Transition to LIVE.
       client.state = "LIVE";
     } catch (err) {
@@ -215,11 +301,10 @@ export class MatchWebSocketHub {
     }
   }
 
-  broadcastBall(ball: PersistedBall): void {
-    const room = this.rooms.get(ball.matchId);
+  private deliverBallWireLocally(matchId: string, wire: BallWireEvent): void {
+    const room = this.rooms.get(matchId);
     if (!room || room.size === 0) return;
 
-    const wire = toBallWireEvent(ball);
     // Serialize once for all LIVE subscribers to keep 50+ client fan-out fast.
     const serialized = JSON.stringify(wire);
     for (const client of room) {
@@ -239,13 +324,60 @@ export class MatchWebSocketHub {
     }
   }
 
-  broadcastJson(matchId: string, payload: unknown): void {
+  private deliverJsonLocally(matchId: string, payload: unknown): void {
     const room = this.rooms.get(matchId);
     if (!room || room.size === 0) return;
     const serialized = JSON.stringify(payload);
     for (const client of room) {
       this.sendRaw(client, serialized);
     }
+  }
+
+  broadcastBall(ball: PersistedBall): void {
+    const wire = toBallWireEvent(ball);
+    if (this.eventBus) {
+      // Publish through event bus ONLY — subscriber delivers once to local room.
+      void this.eventBus
+        .publish({
+          matchId: ball.matchId,
+          type: WS_EVENTS.BALL,
+          seq: ball.seq,
+          payload: wire as unknown as Record<string, unknown>,
+        })
+        .catch(() => {
+          // Error already logged by event bus; persisted ball stays authoritative in PostgreSQL.
+        });
+      return;
+    }
+    this.deliverBallWireLocally(ball.matchId, wire);
+  }
+
+  broadcastJson(matchId: string, payload: Record<string, unknown>): void {
+    const eventType = typeof payload.type === "string" ? payload.type : "";
+    const distributedTypes: ReadonlySet<string> = new Set<DistributedEventType>([
+      WS_EVENTS.BALL,
+      WS_EVENTS.COMMENTARY,
+      WS_EVENTS.CHAT,
+      WS_EVENTS.PREDICTION_LOCK,
+      WS_EVENTS.LEADERBOARD,
+      "match.state",
+    ]);
+
+    if (this.eventBus && distributedTypes.has(eventType)) {
+      const seq = typeof payload.seq === "number" && payload.seq > 0 ? payload.seq : undefined;
+      void this.eventBus
+        .publish({
+          matchId,
+          type: eventType as DistributedEventType,
+          seq,
+          payload,
+        })
+        .catch(() => {
+          // Error already logged by event bus.
+        });
+      return;
+    }
+    this.deliverJsonLocally(matchId, payload);
   }
 
   getRoomClientCount(matchId: string): number {
@@ -267,6 +399,8 @@ export class MatchWebSocketHub {
 
   close(): Promise<void> {
     clearInterval(this.heartbeatTimer);
+    this.unsubscribeBus?.();
+    this.unsubscribeReconnect?.();
     for (const room of this.rooms.values()) {
       for (const client of room) {
         client.socket.terminate();

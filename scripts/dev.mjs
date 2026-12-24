@@ -21,12 +21,22 @@ function readRootEnv() {
 
 const envValues = readRootEnv();
 const useInMemory = (process.env.USE_IN_MEMORY_REPO ?? envValues.USE_IN_MEMORY_REPO) === "true";
+const redisUrl = process.env.REDIS_URL ?? envValues.REDIS_URL ?? "";
+const isLocalRedis = /^rediss?:\/\/([^/]*@)?(127\.0\.0\.1|localhost)(:\d+)?(\/.*)?$/i.test(redisUrl);
 
 if (!useInMemory) {
   execFileSync("node", ["scripts/db.mjs", "up"], { cwd: ROOT, stdio: "inherit" });
   execFileSync("node", ["scripts/db.mjs", "migrate"], { cwd: ROOT, stdio: "inherit" });
 } else {
   console.log("USE_IN_MEMORY_REPO=true — skipping PostgreSQL startup (non-persistent dev mode).");
+}
+
+if (redisUrl && isLocalRedis) {
+  execFileSync("node", ["scripts/redis.mjs", "up"], { cwd: ROOT, stdio: "inherit" });
+} else if (!redisUrl) {
+  console.log("REDIS_URL not set — running in single-instance local-only realtime mode.");
+} else {
+  console.log("REDIS_URL points to a remote host — skipping local Docker Redis startup.");
 }
 
 console.log("\nStarting Krikbuzz Live (WEB on :3000, API on :4000)…\n");

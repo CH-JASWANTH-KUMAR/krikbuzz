@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { NormalizedMatchSummary } from "../modules/cricket-data/models/normalized-cricket-data.js";
 import {
   classifyRunBucket,
   computeNextBallCoordinates,
@@ -90,6 +91,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
       venue: "Coastal Stadium, Mumbai",
       format: "T20",
       status: "live",
+      source: "simulated",
       teamAName: "Royal Titans",
       teamACode: "RYT",
       teamBName: "Blue Chargers",
@@ -314,5 +316,38 @@ export class InMemoryRepository implements KrikbuzzRepository {
   listChatMessages(matchId: string, limit = 50): Promise<ChatRecord[]> {
     const list = this.chats.get(matchId) ?? [];
     return Promise.resolve(list.slice(-limit));
+  }
+
+  upsertProviderMatch(summary: NormalizedMatchSummary): Promise<MatchRecord> {
+    const existing = this.matches.get(summary.internalId);
+    const record: MatchRecord = {
+      id: summary.internalId,
+      series: summary.series,
+      venue: summary.venue,
+      format: summary.format,
+      status: summary.status,
+      source: "provider_live",
+      provider: summary.provider,
+      externalMatchId: summary.externalMatchId,
+      seriesId: summary.seriesId,
+      statusText: summary.statusText,
+      scheduledAt: summary.scheduledAt ? new Date(summary.scheduledAt) : null,
+      bbbEnabled: summary.bbbEnabled,
+      hasSquad: summary.hasSquad,
+      lastSyncedAt: new Date(summary.lastSyncedAt),
+      teamAName: summary.teamA.name,
+      teamACode: summary.teamA.code,
+      teamBName: summary.teamB.name,
+      teamBCode: summary.teamB.code,
+      tossSummary: summary.statusText || `${summary.teamA.name} vs ${summary.teamB.name}`,
+      currentInnings: summary.scores.length >= 2 ? 2 : 1,
+      nextSeq: existing?.nextSeq ?? 1,
+      target: existing?.target ?? null,
+      oversPerInnings: summary.format === "ODI" ? 50 : summary.format === "TEST" ? 90 : 20,
+    };
+    this.matches.set(record.id, record);
+    if (!this.balls.has(record.id)) this.balls.set(record.id, []);
+    if (!this.chats.has(record.id)) this.chats.set(record.id, []);
+    return Promise.resolve(record);
   }
 }

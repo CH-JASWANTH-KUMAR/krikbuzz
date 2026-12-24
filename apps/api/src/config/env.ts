@@ -32,6 +32,23 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  // External cricket data provider (CricketData.org / CricAPI v1) — server-side ONLY
+  CRICKET_API_PROVIDER: z.enum(["cricketdata"]).default("cricketdata"),
+  CRICKET_API_BASE_URL: z.string().url().default("https://api.cricapi.com/v1"),
+  CRICKET_API_KEY: z.string().optional(),
+  CRICKET_API_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  CRICKET_API_DAILY_HARD_LIMIT: z.coerce.number().int().positive().default(100),
+  CRICKET_API_RESERVE_HITS: z.coerce.number().int().min(0).default(20),
+  CRICKET_API_POLLING_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  CRICKET_API_LIVE_REFRESH_MS: z.coerce.number().int().min(60_000).default(900_000),
+  CRICKET_API_UPCOMING_REFRESH_MS: z.coerce.number().int().min(300_000).default(21_600_000),
+  CRICKET_API_RECENT_REFRESH_MS: z.coerce.number().int().min(300_000).default(21_600_000),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -27,6 +27,7 @@ import {
   type AuthenticatedRequest,
 } from "./modules/auth/middleware.js";
 import { ChatRateLimiter } from "./modules/chat/rate-limiter.js";
+import type { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
 import { deriveInningsScore } from "./modules/matches/scoring.js";
 import { InMemoryRepository, DuplicateError, NotFoundError } from "./repositories/memory.js";
 import type { KrikbuzzRepository } from "./repositories/types.js";
@@ -37,6 +38,7 @@ export interface AppDependencies {
   repo?: KrikbuzzRepository;
   ai?: AiProvider;
   hub?: MatchWebSocketHub;
+  cricketData?: CricketDataService;
   onSimulate?: (matchId: string, count: number) => Promise<number[]>;
 }
 
@@ -146,8 +148,24 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
   });
 
   // 3. Matches & balls
-  app.get("/api/matches", async (_req, res) => {
-    const matchList = await repo.listMatches();
+  app.get("/api/matches", async (req, res) => {
+    const statusFilter = typeof req.query.status === "string" ? req.query.status.trim() : "";
+    const formatFilter =
+      typeof req.query.format === "string" ? req.query.format.trim().toLowerCase() : "";
+    const compFilter =
+      typeof req.query.competition === "string" ? req.query.competition.trim().toLowerCase() : "";
+    const sourceFilter = typeof req.query.source === "string" ? req.query.source.trim() : "";
+
+    let matchList = await repo.listMatches();
+    if (statusFilter) matchList = matchList.filter((m) => m.status === statusFilter);
+    if (formatFilter) matchList = matchList.filter((m) => m.format.toLowerCase() === formatFilter);
+    if (compFilter) {
+      matchList = matchList.filter((m) => m.series.toLowerCase().includes(compFilter));
+    }
+    if (sourceFilter) {
+      matchList = matchList.filter((m) => (m.source ?? "simulated") === sourceFilter);
+    }
+
     const enriched = await Promise.all(
       matchList.map(async (m) => {
         const balls = await repo.getBallsSince(m.id, 0);
@@ -160,6 +178,74 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     );
     res.json({ matches: enriched });
   });
+
+  // 3b. External cricket data status, coverage, and admin-only manual sync
+  app.get("/api/cricket-data/status", (_req, res) => {
+    if (!deps.cricketData) {
+      res.json({
+        enabled: false,
+        configured: false,
+        pollingEnabled: false,
+        provider: env.CRICKET_API_PROVIDER,
+      });
+      return;
+    }
+    res.json(deps.cricketData.getStatus());
+  });
+
+  app.get("/api/cricket-data/coverage", async (_req, res) => {
+    if (!deps.cricketData) {
+      res.json({
+        provider: env.CRICKET_API_PROVIDER,
+        totalProviderMatches: 0,
+        competitions: [],
+        limitations: ["External cricket data provider is not initialized."],
+      });
+      return;
+    }
+    const report = await deps.cricketData.getCoverageReport();
+    res.json(report);
+  });
+
+  app.post(
+    "/api/admin/cricket-data/sync",
+    requireAuth,
+    requireRole("admin"),
+    async (req, res) => {
+      if (!deps.cricketData) {
+        res.status(503).json({
+          error: {
+            code: "PROVIDER_UNAVAILABLE",
+            message: "External cricket data provider is not initialized.",
+          },
+        });
+        return;
+      }
+      const mode =
+        req.body && typeof (req.body as { mode?: unknown }).mode === "string"
+          ? (req.body as { mode: string }).mode
+          : "live";
+
+      try {
+        const results: Record<string, unknown> = {};
+        if (mode === "live" || mode === "all") {
+          results.live = await deps.cricketData.syncCurrentMatches(true);
+        }
+        if (mode === "upcoming" || mode === "all") {
+          results.upcoming = await deps.cricketData.syncUpcomingMatches(true);
+        }
+        res.status(200).json({ mode, results, status: deps.cricketData.getStatus() });
+      } catch (err) {
+        logger.warn({ err: err instanceof Error ? err.message : String(err) }, "Manual sync failed");
+        res.status(502).json({
+          error: {
+            code: "SYNC_FAILED",
+            message: err instanceof Error ? err.message : "External sync failed.",
+          },
+        });
+      }
+    },
+  );
 
   app.get("/api/matches/:id/balls", async (req, res) => {
     const matchId = req.params.id;

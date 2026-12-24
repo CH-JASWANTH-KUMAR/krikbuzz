@@ -3,6 +3,12 @@ import { createDatabaseClient } from "@krikbuzz/database";
 import { createApp } from "./app.js";
 import { loadEnv } from "./config/env.js";
 import { GeminiAiProvider, UnavailableAiProvider } from "./modules/ai/provider.js";
+import { CricketDataScheduler } from "./modules/cricket-data/jobs/cricket-data-scheduler.js";
+import { CricketDataOrgProvider } from "./modules/cricket-data/providers/cricketapi.provider.js";
+import { CricketDataCacheService } from "./modules/cricket-data/services/cricket-data-cache.service.js";
+import { CricketDataQuotaService } from "./modules/cricket-data/services/cricket-data-quota.service.js";
+import { CricketDataSyncService } from "./modules/cricket-data/services/cricket-data-sync.service.js";
+import { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
 import { DemoMatchSimulator } from "./modules/simulator/engine.js";
 import { InMemoryRepository } from "./repositories/memory.js";
 import { DrizzleRepository } from "./repositories/postgres.js";
@@ -46,11 +52,43 @@ async function bootstrap(): Promise<void> {
     );
   }
 
-  const refs: { hub?: MatchWebSocketHub; simulator?: DemoMatchSimulator } = {};
+  const refs: {
+    hub?: MatchWebSocketHub;
+    simulator?: DemoMatchSimulator;
+    cricketScheduler?: CricketDataScheduler;
+  } = {};
+
+  const cricketProvider = new CricketDataOrgProvider({
+    baseUrl: env.CRICKET_API_BASE_URL,
+    apiKey: env.CRICKET_API_KEY,
+  });
+  const cricketCache = new CricketDataCacheService();
+  const cricketQuota = new CricketDataQuotaService(
+    env.CRICKET_API_PROVIDER,
+    env.CRICKET_API_DAILY_HARD_LIMIT,
+    env.CRICKET_API_RESERVE_HITS,
+  );
+  const cricketSync = new CricketDataSyncService(repo, undefined, logger);
+  const cricketData = new CricketDataService(
+    cricketProvider,
+    cricketCache,
+    cricketQuota,
+    cricketSync,
+    repo,
+    logger,
+    {
+      enabled: env.CRICKET_API_ENABLED,
+      pollingEnabled: env.CRICKET_API_POLLING_ENABLED,
+      liveRefreshMs: env.CRICKET_API_LIVE_REFRESH_MS,
+      upcomingRefreshMs: env.CRICKET_API_UPCOMING_REFRESH_MS,
+      recentRefreshMs: env.CRICKET_API_RECENT_REFRESH_MS,
+    },
+  );
 
   const app = createApp(env, logger, {
     repo,
     ai,
+    cricketData,
     get hub() {
       return refs.hub;
     },
@@ -68,14 +106,25 @@ async function bootstrap(): Promise<void> {
   const server = createServer(app);
   refs.hub = new MatchWebSocketHub(server, repo, logger);
   refs.simulator = new DemoMatchSimulator(repo, refs.hub, ai, logger, env.SIMULATOR_INTERVAL_MS);
+  refs.cricketScheduler = new CricketDataScheduler(cricketData, logger, {
+    liveMs: env.CRICKET_API_LIVE_REFRESH_MS,
+    upcomingMs: env.CRICKET_API_UPCOMING_REFRESH_MS,
+  });
 
   if (env.SIMULATOR_ENABLED) {
     refs.simulator.start("demo");
   }
+  refs.cricketScheduler.start();
 
   server.listen(env.API_PORT, () => {
     logger.info(
-      { port: env.API_PORT, env: env.NODE_ENV, simulatorEnabled: env.SIMULATOR_ENABLED },
+      {
+        port: env.API_PORT,
+        env: env.NODE_ENV,
+        simulatorEnabled: env.SIMULATOR_ENABLED,
+        cricketDataConfigured: cricketProvider.isConfigured(),
+        cricketDataPolling: env.CRICKET_API_POLLING_ENABLED,
+      },
       "@krikbuzz/api server listening",
     );
   });
@@ -83,6 +132,7 @@ async function bootstrap(): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info({ signal }, "Shutting down API server gracefully");
     refs.simulator?.stop();
+    refs.cricketScheduler?.stop();
     void refs.hub
       ?.close()
       .then(() => repo.close?.())

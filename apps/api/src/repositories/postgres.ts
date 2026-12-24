@@ -14,6 +14,7 @@ import {
   users,
   type DatabaseClient,
 } from "@krikbuzz/database";
+import type { NormalizedMatchSummary } from "../modules/cricket-data/models/normalized-cricket-data.js";
 import {
   classifyRunBucket,
   computeNextBallCoordinates,
@@ -521,5 +522,64 @@ export class DrizzleRepository implements KrikbuzzRepository {
     await this.db
       .delete(simulatorLocks)
       .where(and(eq(simulatorLocks.matchId, matchId), eq(simulatorLocks.holderId, holderId)));
+  }
+
+  async upsertProviderMatch(summary: NormalizedMatchSummary): Promise<MatchRecord> {
+    const oversPerInnings = summary.format === "ODI" ? 50 : summary.format === "TEST" ? 90 : 20;
+    const currentInnings = summary.scores.length >= 2 ? 2 : 1;
+    const scheduledAt = summary.scheduledAt ? new Date(summary.scheduledAt) : null;
+    const lastSyncedAt = new Date(summary.lastSyncedAt);
+
+    const [row] = await this.db
+      .insert(matches)
+      .values({
+        id: summary.internalId,
+        series: summary.series,
+        venue: summary.venue,
+        format: summary.format,
+        status: summary.status,
+        source: "provider_live",
+        provider: summary.provider,
+        externalMatchId: summary.externalMatchId,
+        seriesId: summary.seriesId,
+        statusText: summary.statusText,
+        scheduledAt,
+        bbbEnabled: summary.bbbEnabled,
+        hasSquad: summary.hasSquad,
+        lastSyncedAt,
+        teamAName: summary.teamA.name,
+        teamACode: summary.teamA.code,
+        teamBName: summary.teamB.name,
+        teamBCode: summary.teamB.code,
+        tossSummary: summary.statusText || `${summary.teamA.name} vs ${summary.teamB.name}`,
+        currentInnings,
+        nextSeq: 1,
+        target: null,
+        oversPerInnings,
+      })
+      .onConflictDoUpdate({
+        target: [matches.provider, matches.externalMatchId],
+        set: {
+          series: summary.series,
+          venue: summary.venue,
+          format: summary.format,
+          status: summary.status,
+          statusText: summary.statusText,
+          scheduledAt,
+          bbbEnabled: summary.bbbEnabled,
+          hasSquad: summary.hasSquad,
+          lastSyncedAt,
+          teamAName: summary.teamA.name,
+          teamACode: summary.teamA.code,
+          teamBName: summary.teamB.name,
+          teamBCode: summary.teamB.code,
+          currentInnings,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+
+    if (!row) throw new Error("Provider match upsert returned no row.");
+    return row;
   }
 }

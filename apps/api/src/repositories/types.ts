@@ -1,4 +1,8 @@
 import type { MatchStatus, PredictionBucket, UserRole } from "@krikbuzz/shared";
+import type {
+  MatchSource,
+  NormalizedMatchSummary,
+} from "../modules/cricket-data/models/normalized-cricket-data.js";
 import type { DeliveryInput, PersistedBall } from "../modules/matches/scoring.js";
 
 export interface UserRecord {
@@ -16,6 +20,15 @@ export interface MatchRecord {
   venue: string;
   format: string;
   status: MatchStatus;
+  source?: MatchSource;
+  provider?: string | null;
+  externalMatchId?: string | null;
+  seriesId?: string | null;
+  statusText?: string | null;
+  scheduledAt?: Date | null;
+  bbbEnabled?: boolean;
+  hasSquad?: boolean;
+  lastSyncedAt?: Date | null;
   teamAName: string;
   teamACode: string;
   teamBName: string;
@@ -103,5 +116,6 @@ export interface KrikbuzzRepository {
   // Optional distributed simulator lock (implemented by DrizzleRepository)
   acquireSimulatorLock?(matchId: string, holderId: string, ttlMs: number): Promise<boolean>;
   releaseSimulatorLock?(matchId: string, holderId: string): Promise<void>;
+  upsertProviderMatch?(summary: NormalizedMatchSummary): Promise<MatchRecord>;
   close?(): Promise<void>;
 }

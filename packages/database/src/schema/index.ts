@@ -2,6 +2,7 @@ import {
   boolean,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -11,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["fan", "admin"]);
+export const matchSourceEnum = pgEnum("match_source", ["simulated", "provider_live", "manual"]);
 export const matchStatusEnum = pgEnum("match_status", [
   "upcoming",
   "live",
@@ -41,24 +43,43 @@ export const users = pgTable(
   (table) => [uniqueIndex("users_email_unique_idx").on(table.email)],
 );
 
-export const matches = pgTable("matches", {
-  id: text("id").primaryKey(),
-  series: text("series").notNull(),
-  venue: text("venue").notNull(),
-  format: text("format").notNull().default("T20"),
-  status: matchStatusEnum("status").notNull().default("live"),
-  teamAName: text("team_a_name").notNull(),
-  teamACode: text("team_a_code").notNull(),
-  teamBName: text("team_b_name").notNull(),
-  teamBCode: text("team_b_code").notNull(),
-  tossSummary: text("toss_summary").notNull(),
-  currentInnings: integer("current_innings").notNull().default(1),
-  nextSeq: integer("next_seq").notNull().default(1),
-  target: integer("target"),
-  oversPerInnings: integer("overs_per_innings").notNull().default(20),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const matches = pgTable(
+  "matches",
+  {
+    id: text("id").primaryKey(),
+    series: text("series").notNull(),
+    venue: text("venue").notNull(),
+    format: text("format").notNull().default("T20"),
+    status: matchStatusEnum("status").notNull().default("live"),
+    source: matchSourceEnum("source").notNull().default("simulated"),
+    provider: text("provider"),
+    externalMatchId: text("external_match_id"),
+    seriesId: text("series_id"),
+    statusText: text("status_text"),
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }),
+    bbbEnabled: boolean("bbb_enabled").notNull().default(false),
+    hasSquad: boolean("has_squad").notNull().default(false),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    teamAName: text("team_a_name").notNull(),
+    teamACode: text("team_a_code").notNull(),
+    teamBName: text("team_b_name").notNull(),
+    teamBCode: text("team_b_code").notNull(),
+    tossSummary: text("toss_summary").notNull(),
+    currentInnings: integer("current_innings").notNull().default(1),
+    nextSeq: integer("next_seq").notNull().default(1),
+    target: integer("target"),
+    oversPerInnings: integer("overs_per_innings").notNull().default(20),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("matches_provider_external_id_unique_idx").on(
+      table.provider,
+      table.externalMatchId,
+    ),
+    index("matches_source_status_idx").on(table.source, table.status),
+  ],
+);
 
 export const innings = pgTable(
   "innings",
@@ -182,3 +203,33 @@ export const simulatorLocks = pgTable("simulator_locks", {
   lockedUntil: timestamp("locked_until", { withTimezone: true }).notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const cricketProviderSnapshots = pgTable(
+  "cricket_provider_snapshots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    provider: text("provider").notNull(),
+    cacheKey: text("cache_key").notNull(),
+    endpoint: text("endpoint").notNull(),
+    payloadJson: jsonb("payload_json").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [uniqueIndex("cricket_snapshots_cache_key_unique_idx").on(table.cacheKey)],
+);
+
+export const cricketApiQuota = pgTable(
+  "cricket_api_quota",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    provider: text("provider").notNull(),
+    quotaDate: text("quota_date").notNull(),
+    hitsUsed: integer("hits_used").notNull().default(0),
+    providerHitsToday: integer("provider_hits_today"),
+    providerHitsLimit: integer("provider_hits_limit"),
+    lastRequestAt: timestamp("last_request_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("cricket_quota_provider_date_unique_idx").on(table.provider, table.quotaDate)],
+);

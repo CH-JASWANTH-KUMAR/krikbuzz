@@ -21,6 +21,7 @@ import {
   UnavailableAiProvider,
   type AiProvider,
 } from "./modules/ai/provider.js";
+import type { AiQuotaManager } from "./modules/ai/quota-manager.js";
 import { signAccessToken } from "./modules/auth/jwt.js";
 import {
   createRequireAuth,
@@ -39,6 +40,7 @@ import type { MatchWebSocketHub } from "./websocket/hub.js";
 export interface AppDependencies {
   repo?: KrikbuzzRepository;
   ai?: AiProvider;
+  aiQuota?: AiQuotaManager;
   hub?: MatchWebSocketHub;
   eventBus?: RealtimeEventBus;
   cricketData?: CricketDataService;
@@ -305,6 +307,15 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     res.json(report);
   });
 
+  // 3c. Admin-only AI diagnostics & quota budget status (no secrets, no private content)
+  app.get("/api/admin/ai/status", requireAuth, requireRole("admin"), (_req, res) => {
+    res.json({
+      configured: ai.isConfigured(),
+      model: ai.getModel?.() ?? env.GEMINI_MODEL,
+      quota: deps.aiQuota ? deps.aiQuota.getStatus() : null,
+    });
+  });
+
   app.post(
     "/api/admin/cricket-data/sync",
     requireAuth,
@@ -498,7 +509,22 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
 
     let moderation;
     try {
+      if (deps.aiQuota) {
+        const allowance = deps.aiQuota.canRequest("moderation");
+        if (!allowance.allowed) {
+          res.status(503).json({
+            error: {
+              code: "MODERATION_RATE_LIMITED",
+              message:
+                "AI moderation quota is currently paused by circuit breaker. Messages cannot be sent safely right now.",
+            },
+          });
+          return;
+        }
+        deps.aiQuota.recordAttempt("moderation");
+      }
       moderation = await ai.moderateMessage(parsed.data.text);
+      deps.aiQuota?.recordSuccess();
     } catch (err) {
       if (!ai.isConfigured()) {
         logger.warn({ matchId, code: "MODERATION_NOT_CONFIGURED" }, "AI moderation not configured");
@@ -513,6 +539,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       }
 
       const classified = classifyGeminiError(err);
+      deps.aiQuota?.recordFailure(classified, err instanceof Error ? err.message : String(err));
       const codeMap: Record<string, { code: string; message: string }> = {
         rate_limited: {
           code: "MODERATION_RATE_LIMITED",

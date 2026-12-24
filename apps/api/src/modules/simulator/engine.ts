@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import {
+  buildDeterministicBallCommentary,
   buildDeterministicInningsSummary,
+  classifyGeminiError,
   deriveInningsSummaryFacts,
   type AiProvider,
 } from "../ai/provider.js";
+import type { AiQuotaManager } from "../ai/quota-manager.js";
 import {
   deriveInningsScore,
   isInningsComplete,
@@ -52,7 +55,7 @@ export class DemoMatchSimulator {
     private readonly ai: AiProvider,
     private readonly logger: AppLogger,
     private readonly intervalMs = 3000,
-    private readonly options: { enableAsyncAi?: boolean } = {},
+    private readonly options: { enableAsyncAi?: boolean; quotaManager?: AiQuotaManager } = {},
   ) {}
 
   start(matchId = "demo"): void {
@@ -363,14 +366,43 @@ export class DemoMatchSimulator {
   }
 
   private async attachCommentaryWithRetry(ball: PersistedBall): Promise<void> {
+    const qm = this.options.quotaManager;
+    const emitFallback = async (reason: string) => {
+      qm?.recordFallback();
+      const fallbackLine = buildDeterministicBallCommentary(ball);
+      await this.repo.updateBallCommentary(ball.matchId, ball.seq, fallbackLine, "ready").catch(() => {});
+      this.hub.broadcastJson(ball.matchId, {
+        type: "commentary",
+        matchId: ball.matchId,
+        seq: ball.seq,
+        cycleNumber: ball.cycleNumber ?? 1,
+        commentary: fallbackLine,
+        source: "deterministic_fallback",
+      });
+      this.logger.debug(
+        { matchId: ball.matchId, seq: ball.seq, reason, source: "deterministic_fallback" },
+        "Stored deterministic commentary fallback",
+      );
+    };
+
     if (!this.ai.isConfigured()) {
-      await this.repo.updateBallCommentary(ball.matchId, ball.seq, "", "failed").catch(() => {});
+      await emitFallback("ai_not_configured");
       return;
+    }
+
+    if (qm) {
+      const allowance = qm.canRequest("commentary");
+      if (!allowance.allowed) {
+        await emitFallback(allowance.reason ?? "budget_blocked");
+        return;
+      }
     }
 
     for (let attempt = 0; attempt <= MAX_COMMENTARY_RETRIES; attempt += 1) {
       try {
+        qm?.recordAttempt("commentary");
         const line = await this.ai.generateBallCommentary(ball);
+        qm?.recordSuccess();
         await this.repo.updateBallCommentary(ball.matchId, ball.seq, line, "ready");
         this.hub.broadcastJson(ball.matchId, {
           type: "commentary",
@@ -378,19 +410,30 @@ export class DemoMatchSimulator {
           seq: ball.seq,
           cycleNumber: ball.cycleNumber ?? 1,
           commentary: line,
+          source: "gemini",
         });
         this.logger.info(
-          { matchId: ball.matchId, seq: ball.seq, attempt },
+          { matchId: ball.matchId, seq: ball.seq, attempt, source: "gemini" },
           "Commentary generated",
         );
         return;
       } catch (err) {
-        if (attempt === MAX_COMMENTARY_RETRIES) {
-          await this.repo.updateBallCommentary(ball.matchId, ball.seq, "", "failed").catch(() => {});
+        const classified = classifyGeminiError(err);
+        qm?.recordFailure(classified, err instanceof Error ? err.message : String(err));
+
+        // Do NOT retry rate limits (429), auth errors, or unsupported models.
+        if (!classified.retryable || classified.category === "rate_limited" || attempt === MAX_COMMENTARY_RETRIES) {
           this.logger.warn(
-            { err, matchId: ball.matchId, seq: ball.seq },
-            "Commentary generation failed after retries",
+            {
+              matchId: ball.matchId,
+              seq: ball.seq,
+              category: classified.category,
+              status: classified.status,
+              attempt,
+            },
+            "Commentary falling back to deterministic line",
           );
+          await emitFallback(classified.category);
           return;
         }
         const delayMs = 250 * 2 ** attempt;

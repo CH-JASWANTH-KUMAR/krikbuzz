@@ -3,6 +3,7 @@ import { createDatabaseClient } from "@krikbuzz/database";
 import { createApp } from "./app.js";
 import { loadEnv } from "./config/env.js";
 import { GeminiAiProvider, UnavailableAiProvider } from "./modules/ai/provider.js";
+import { AiQuotaManager } from "./modules/ai/quota-manager.js";
 import { CricketDataScheduler } from "./modules/cricket-data/jobs/cricket-data-scheduler.js";
 import { CricketDataOrgProvider } from "./modules/cricket-data/providers/cricketapi.provider.js";
 import { CricketDataCacheService } from "./modules/cricket-data/services/cricket-data-cache.service.js";
@@ -46,6 +47,12 @@ async function bootstrap(): Promise<void> {
   const ai = env.GEMINI_API_KEY
     ? new GeminiAiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL)
     : new UnavailableAiProvider(env.ALLOW_DEV_MODERATION_FALLBACK);
+  const aiQuota = new AiQuotaManager({
+    model: env.GEMINI_MODEL,
+    dailyLimit: env.GEMINI_DAILY_LIMIT,
+    interactiveReserve: env.GEMINI_INTERACTIVE_RESERVE,
+    commentaryEnabled: env.GEMINI_COMMENTARY_ENABLED,
+  });
 
   if (!env.GEMINI_API_KEY) {
     logger.warn(
@@ -121,6 +128,7 @@ async function bootstrap(): Promise<void> {
   const app = createApp(env, logger, {
     repo,
     ai,
+    aiQuota,
     eventBus,
     cricketData,
     get hub() {
@@ -139,7 +147,9 @@ async function bootstrap(): Promise<void> {
 
   const server = createServer(app);
   refs.hub = new MatchWebSocketHub(server, repo, logger, eventBus);
-  refs.simulator = new DemoMatchSimulator(repo, refs.hub, ai, logger, env.SIMULATOR_INTERVAL_MS);
+  refs.simulator = new DemoMatchSimulator(repo, refs.hub, ai, logger, env.SIMULATOR_INTERVAL_MS, {
+    quotaManager: aiQuota,
+  });
   refs.cricketScheduler = new CricketDataScheduler(cricketData, logger, {
     liveMs: env.CRICKET_API_LIVE_REFRESH_MS,
     upcomingMs: env.CRICKET_API_UPCOMING_REFRESH_MS,

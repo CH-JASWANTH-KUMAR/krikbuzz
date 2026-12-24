@@ -23,6 +23,12 @@ const envSchema = z.object({
   JWT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-3.5-flash-lite"),
+  GEMINI_DAILY_LIMIT: z.coerce.number().int().positive().default(500),
+  GEMINI_INTERACTIVE_RESERVE: z.coerce.number().int().min(0).default(150),
+  GEMINI_COMMENTARY_ENABLED: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   REDIS_URL: z.string().optional(),
   REDIS_REQUIRED: z
     .enum(["true", "false"])

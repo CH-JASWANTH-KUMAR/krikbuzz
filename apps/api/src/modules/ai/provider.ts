@@ -17,6 +17,33 @@ import {
 
 export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 
+/**
+ * Grounded deterministic one-line ball commentary used when Gemini commentary is
+ * disabled by budget policy or unavailable due to quota/circuit breaker.
+ */
+export function buildDeterministicBallCommentary(ball: PersistedBall): string {
+  const over = `${ball.overNumber}.${ball.legalBallInOver}`;
+  if (ball.isWicket) {
+    return `${over}: WICKET! ${ball.bowlerName} dismisses ${ball.batterName} (${ball.wicketType ?? "out"}).`;
+  }
+  if (ball.extraType === "wide") {
+    return `${over}: ${ball.bowlerName} to ${ball.batterName}, wide ball (${ball.totalRuns} run${ball.totalRuns === 1 ? "" : "s"}).`;
+  }
+  if (ball.extraType === "no_ball") {
+    return `${over}: ${ball.bowlerName} to ${ball.batterName}, no-ball (${ball.totalRuns} run${ball.totalRuns === 1 ? "" : "s"}).`;
+  }
+  if (ball.runsBatter === 6) {
+    return `${over}: SIX! ${ball.batterName} launches ${ball.bowlerName} over the boundary.`;
+  }
+  if (ball.runsBatter === 4) {
+    return `${over}: FOUR! ${ball.batterName} strikes ${ball.bowlerName} cleanly to the rope.`;
+  }
+  if (ball.totalRuns === 0) {
+    return `${over}: ${ball.bowlerName} to ${ball.batterName}, no run.`;
+  }
+  return `${over}: ${ball.bowlerName} to ${ball.batterName}, ${ball.totalRuns} run${ball.totalRuns === 1 ? "" : "s"}.`;
+}
+
 export interface ModerationResult {
   allowed: boolean;
   reason?: string;

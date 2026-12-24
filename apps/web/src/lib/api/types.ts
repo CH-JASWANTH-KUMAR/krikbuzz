@@ -10,12 +10,27 @@ export interface ApiInningsScore {
   extras: { wides: number; noBalls: number; byes: number; legByes: number };
 }
 
+export interface ApiMatchCapabilities {
+  hasScore: boolean;
+  hasScorecard: boolean;
+  hasBallByBall: boolean;
+  hasSquad: boolean;
+  hasCommentary: boolean;
+  dataFreshness: "fresh" | "stale" | "unknown";
+}
+
 export interface ApiMatchRecord {
   id: string;
   series: string;
   venue: string;
   format: string;
   status: MatchStatus;
+  source?: "simulated" | "provider_live" | "manual";
+  statusText?: string | null;
+  scheduledAt?: string | null;
+  bbbEnabled?: boolean;
+  hasSquad?: boolean;
+  lastSyncedAt?: string | null;
   teamAName: string;
   teamACode: string;
   teamBName: string;
@@ -26,6 +41,7 @@ export interface ApiMatchRecord {
   target: number | null;
   oversPerInnings: number;
   score?: ApiInningsScore;
+  capabilities?: ApiMatchCapabilities;
 }
 
 export interface ApiBallRecord {

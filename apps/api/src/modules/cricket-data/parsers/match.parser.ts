@@ -46,10 +46,23 @@ function normalizeFormat(raw?: string): string {
 }
 
 function normalizeStatus(raw: RawCricApiMatch): MatchStatus {
-  if (raw.matchEnded) return "completed";
+  const text = (raw.status ?? "").toLowerCase();
+  if (
+    raw.matchEnded ||
+    text.includes("abandoned") ||
+    text.includes("cancelled") ||
+    text.includes("no result") ||
+    text.includes("won by")
+  ) {
+    return "completed";
+  }
   if (raw.matchStarted) {
-    const text = (raw.status ?? "").toLowerCase();
-    if (text.includes("innings break") || text.includes("stumps") || text.includes("lunch")) {
+    if (
+      text.includes("innings break") ||
+      text.includes("stumps") ||
+      text.includes("lunch") ||
+      text.includes("tea")
+    ) {
       return "innings_break";
     }
     return "live";
@@ -104,6 +117,9 @@ export function parseCricApiMatch(
   const infoB = teamInfo.find((t) => t.name?.toLowerCase() === nameB.toLowerCase()) ?? teamInfo[1];
 
   const matchName = raw.name ?? `${nameA} vs ${nameB}`;
+  const scores = parseScores(raw.score);
+  const bbbEnabled = Boolean(raw.bbbEnabled);
+  const hasSquad = Boolean(raw.hasSquad);
 
   return {
     provider,
@@ -127,11 +143,19 @@ export function parseCricApiMatch(
       code: (infoB?.shortname ?? deriveTeamCode(nameB)).toUpperCase(),
       imageUrl: infoB?.img ?? null,
     },
-    scores: parseScores(raw.score),
+    scores,
     matchStarted: Boolean(raw.matchStarted),
     matchEnded: Boolean(raw.matchEnded),
-    bbbEnabled: Boolean(raw.bbbEnabled),
-    hasSquad: Boolean(raw.hasSquad),
+    bbbEnabled,
+    hasSquad,
+    capabilities: {
+      hasScore: scores.length > 0,
+      hasScorecard: Boolean(raw.matchStarted),
+      hasBallByBall: bbbEnabled,
+      hasSquad,
+      hasCommentary: bbbEnabled,
+      dataFreshness: "fresh",
+    },
     lastSyncedAt: nowIso,
   };
 }

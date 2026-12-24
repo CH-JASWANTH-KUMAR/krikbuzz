@@ -57,6 +57,7 @@ export class CricketDataService {
     ttlMs: number,
     fetcher: () => Promise<ProviderResult<T>>,
     forceRefresh = false,
+    cost = 1,
   ): Promise<ProviderResult<T>> {
     if (!forceRefresh) {
       const fresh = this.cache.getFresh<T>(cacheKey);
@@ -74,7 +75,7 @@ export class CricketDataService {
       }
     }
 
-    const allowance = this.quota.canRequest();
+    const allowance = this.quota.canRequest(cost);
     if (!allowance.allowed) {
       const stale = this.cache.getStale<T>(cacheKey);
       if (stale) {
@@ -93,7 +94,7 @@ export class CricketDataService {
     }
 
     return this.cache.dedupe(cacheKey, async () => {
-      this.quota.recordAttempt();
+      this.quota.recordAttempt(cost);
       try {
         const result = await fetcher();
         this.quota.recordSuccess(result.meta.quota);
@@ -144,10 +145,13 @@ export class CricketDataService {
   }
 
   async getMatchScorecard(externalMatchId: string): Promise<ProviderResult<NormalizedMatchScorecard | null>> {
+    // Verified live: /match_scorecard consumes 10 hits on the CricAPI v1 free tier.
     return this.fetchWithCacheAndQuota(
       `scorecard:${externalMatchId}`,
       this.config.liveRefreshMs,
       () => this.provider.getMatchScorecard(externalMatchId),
+      false,
+      10,
     );
   }
 

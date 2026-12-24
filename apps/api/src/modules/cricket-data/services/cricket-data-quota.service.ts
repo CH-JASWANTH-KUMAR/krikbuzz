@@ -63,7 +63,7 @@ export class CricketDataQuotaService {
     return Math.max(this.hitsUsedToday, this.providerHitsToday ?? 0);
   }
 
-  canRequest(): { allowed: boolean; reason?: string } {
+  canRequest(cost = 1): { allowed: boolean; reason?: string } {
     this.rollDateIfNeeded();
     const now = this.nowFn();
     if (now < this.backoffUntilMs) {
@@ -72,18 +72,18 @@ export class CricketDataQuotaService {
         reason: `Provider backoff active until ${new Date(this.backoffUntilMs).toISOString()}`,
       };
     }
-    if (this.effectiveUsed() >= this.usableLimit()) {
+    if (this.effectiveUsed() + cost > this.usableLimit()) {
       return {
         allowed: false,
-        reason: `Daily quota safeguard reached (${this.effectiveUsed()}/${this.usableLimit()} usable hits; ${this.reserveHits} reserved).`,
+        reason: `Daily quota safeguard reached (${this.effectiveUsed()}/${this.usableLimit()} usable hits; ${this.reserveHits} reserved; request cost ${cost}).`,
       };
     }
     return { allowed: true };
   }
 
-  recordAttempt(): void {
+  recordAttempt(cost = 1): void {
     this.rollDateIfNeeded();
-    this.hitsUsedToday += 1;
+    this.hitsUsedToday += cost;
   }
 
   recordSuccess(quota?: ProviderQuotaInfo): void {

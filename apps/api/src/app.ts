@@ -166,17 +166,60 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       matchList = matchList.filter((m) => (m.source ?? "simulated") === sourceFilter);
     }
 
+    const limitRaw = typeof req.query.limit === "string" ? Number(req.query.limit) : 100;
+    const offsetRaw = typeof req.query.offset === "string" ? Number(req.query.offset) : 0;
+    const limit = Number.isInteger(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 200) : 100;
+    const offset = Number.isInteger(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+    const sliced = matchList.slice(offset, offset + limit);
+
     const enriched = await Promise.all(
-      matchList.map(async (m) => {
+      sliced.map(async (m) => {
         const balls = await repo.getBallsSince(m.id, 0);
         const innScore = deriveInningsScore(balls, m.currentInnings);
+        const isSimulated = (m.source ?? "simulated") === "simulated";
         return {
           ...m,
+          source: m.source ?? "simulated",
           score: innScore,
+          capabilities: {
+            hasScore: isSimulated || balls.length > 0 || m.status !== "upcoming",
+            hasScorecard: isSimulated || m.status !== "upcoming",
+            hasBallByBall: isSimulated || Boolean(m.bbbEnabled),
+            hasSquad: Boolean(m.hasSquad),
+            hasCommentary: isSimulated || Boolean(m.bbbEnabled),
+            dataFreshness: m.lastSyncedAt ? "fresh" : "unknown",
+          },
         };
       }),
     );
-    res.json({ matches: enriched });
+    res.json({ matches: enriched, total: matchList.length, limit, offset });
+  });
+
+  app.get("/api/matches/:id", async (req, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const balls = await repo.getBallsSince(match.id, 0);
+    const innScore = deriveInningsScore(balls, match.currentInnings);
+    const isSimulated = (match.source ?? "simulated") === "simulated";
+    res.json({
+      match: {
+        ...match,
+        source: match.source ?? "simulated",
+        score: innScore,
+        capabilities: {
+          hasScore: isSimulated || balls.length > 0 || match.status !== "upcoming",
+          hasScorecard: isSimulated || match.status !== "upcoming",
+          hasBallByBall: isSimulated || Boolean(match.bbbEnabled),
+          hasSquad: Boolean(match.hasSquad),
+          hasCommentary: isSimulated || Boolean(match.bbbEnabled),
+          dataFreshness: match.lastSyncedAt ? "fresh" : "unknown",
+        },
+      },
+    });
   });
 
   // 3b. External cricket data status, coverage, and admin-only manual sync

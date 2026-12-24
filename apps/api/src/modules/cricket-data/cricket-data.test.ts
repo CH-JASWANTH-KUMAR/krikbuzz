@@ -223,4 +223,63 @@ describe("Quota, cache, and idempotent sync", () => {
     const external = all.filter((m) => m.source === "provider_live");
     expect(external).toHaveLength(2);
   });
+
+  it("paginates multi-page /currentMatches responses and deduplicates by external id", async () => {
+    const makePage = (offset: number, count: number, totalRows: number) =>
+      new Response(
+        JSON.stringify({
+          status: "success",
+          info: { offsetRows: offset, totalRows, hitsToday: offset / 25 + 1, hitsLimit: 100 },
+          data: Array.from({ length: count }, (_, i) => ({
+            id: `ext-${offset + i}`,
+            name: `Team A vs Team B, Match ${offset + i}, Series 2026`,
+            matchType: "t20",
+            status: "Match ended",
+            teams: ["Team A", "Team B"],
+            matchStarted: true,
+            matchEnded: true,
+          })),
+        }),
+        { status: 200 },
+      );
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(makePage(0, 25, 59))
+      .mockResolvedValueOnce(makePage(25, 25, 59))
+      .mockResolvedValueOnce(makePage(50, 9, 59));
+
+    const provider = new CricketDataOrgProvider({
+      baseUrl: "https://api.cricapi.com/v1",
+      apiKey: "key",
+      fetchImpl: fetchMock,
+    });
+    const res = await provider.getLiveMatches();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(res.data).toHaveLength(59);
+  });
+
+  it("enforces weighted hit costs for expensive detail endpoints", () => {
+    const quota = new CricketDataQuotaService("cricketdata", 30, 20);
+    // Usable limit = 10
+    expect(quota.canRequest(10).allowed).toBe(true);
+    quota.recordAttempt(5);
+    expect(quota.canRequest(10).allowed).toBe(false);
+    expect(quota.canRequest(1).allowed).toBe(true);
+  });
+
+  it("normalizes abandoned, cancelled, no result, and innings break statuses accurately", () => {
+    const parsed = parseCricApiMatchList([
+      { id: "a", name: "A vs B", status: "Match abandoned due to rain", matchStarted: true, matchEnded: false },
+      { id: "b", name: "C vs D", status: "Match cancelled", matchStarted: false, matchEnded: false },
+      { id: "c", name: "E vs F", status: "No result", matchStarted: true, matchEnded: false },
+      { id: "d", name: "G vs H", status: "Innings Break", matchStarted: true, matchEnded: false },
+    ]);
+    expect(parsed.map((m) => m.status)).toEqual([
+      "completed",
+      "completed",
+      "completed",
+      "innings_break",
+    ]);
+  });
 });

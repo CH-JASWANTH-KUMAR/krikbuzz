@@ -98,6 +98,9 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
   const scopeRef = React.useRef<HTMLDivElement | null>(null);
   const { setPreviewStatus, setLastSeq } = useConnectionStatus();
 
+  const [fixtureFilter, setFixtureFilter] = React.useState<
+    "all" | "live" | "upcoming" | "completed" | "ODI" | "T20"
+  >("all");
   const matchesQuery = useMatches();
   const rawMatches = React.useMemo(
     () => matchesQuery.data?.matches ?? [],
@@ -567,17 +570,45 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
           </section>
 
           {otherMatches.length > 0 && (
-            <section aria-labelledby="matches-heading">
-              <h2
-                id="matches-heading"
-                className="mb-3 font-score text-xl font-bold tracking-wide text-foreground"
-              >
-                Other Fixtures
-              </h2>
+            <section aria-labelledby="matches-heading" className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2
+                  id="matches-heading"
+                  className="font-score text-xl font-bold tracking-wide text-foreground"
+                >
+                  Real Cricket Fixtures ({otherMatches.length})
+                </h2>
+                <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter fixtures">
+                  {(["all", "live", "upcoming", "completed", "ODI", "T20"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setFixtureFilter(f)}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors",
+                        fixtureFilter === f
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-surface-raised text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
-                {otherMatches.map((match) => (
-                  <MatchCard key={match.id} match={match} />
-                ))}
+                {otherMatches
+                  .filter((m) => {
+                    if (fixtureFilter === "all") return true;
+                    if (fixtureFilter === "ODI" || fixtureFilter === "T20") {
+                      return m.format.toUpperCase() === fixtureFilter;
+                    }
+                    return m.status === fixtureFilter;
+                  })
+                  .slice(0, 12)
+                  .map((match) => (
+                    <MatchCard key={match.id} match={match} />
+                  ))}
               </div>
             </section>
           )}

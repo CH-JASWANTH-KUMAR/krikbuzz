@@ -16,6 +16,15 @@ export interface NormalizedScoreLine {
   overs: number;
 }
 
+export interface MatchCapabilities {
+  hasScore: boolean;
+  hasScorecard: boolean;
+  hasBallByBall: boolean;
+  hasSquad: boolean;
+  hasCommentary: boolean;
+  dataFreshness: "fresh" | "stale" | "unknown";
+}
+
 export interface NormalizedMatchSummary {
   provider: string;
   externalMatchId: string;
@@ -35,6 +44,7 @@ export interface NormalizedMatchSummary {
   matchEnded: boolean;
   bbbEnabled: boolean;
   hasSquad: boolean;
+  capabilities?: MatchCapabilities;
   lastSyncedAt: string;
 }
 

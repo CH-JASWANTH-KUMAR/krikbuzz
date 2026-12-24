@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <rect width="800" height="450" fill="#111313"/>
+  <ellipse cx="400" cy="225" rx="340" ry="175" fill="#171A1A" stroke="#303434" stroke-width="1.5"/>
+  <ellipse cx="400" cy="225" rx="220" ry="112" stroke="#303434" stroke-width="1.2" stroke-dasharray="6 6"/>
+  <rect x="372" y="155" width="56" height="140" rx="4" fill="#202323" stroke="#858A86" stroke-opacity="0.55" stroke-width="1.5"/>
+  <line x1="378" y1="172" x2="422" y2="172" stroke="#F4F4F1" stroke-opacity="0.6" stroke-width="1.5"/>
+  <line x1="378" y1="278" x2="422" y2="278" stroke="#F4F4F1" stroke-opacity="0.6" stroke-width="1.5"/>
+  <!-- Crease markers -->
+  <circle cx="400" cy="172" r="3" fill="#F4F4F1" fill-opacity="0.7"/>
+  <circle cx="400" cy="278" r="3" fill="#F4F4F1" fill-opacity="0.7"/>
+  <text x="36" y="48" fill="#858A86" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1.6">OVERHEAD PITCH DIAGRAM</text>
+</svg>

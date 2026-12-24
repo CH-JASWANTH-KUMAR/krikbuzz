@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" fill="none">
+  <defs>
+    <linearGradient id="cbg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171A1A"/>
+      <stop offset="100%" stop-color="#0D0F0F"/>
+    </linearGradient>
+  </defs>
+  <rect width="800" height="450" fill="url(#cbg)"/>
+  <circle cx="650" cy="225" r="210" stroke="#303434" stroke-width="1.5"/>
+  <circle cx="650" cy="225" r="145" stroke="#292D2D" stroke-width="1.5"/>
+  <!-- Seam curve -->
+  <path d="M510 75C590 155 590 295 510 375" stroke="#F4F4F1" stroke-opacity="0.18" stroke-width="2" stroke-dasharray="6 8"/>
+  <path d="M540 60C620 150 620 300 540 390" stroke="#F4F4F1" stroke-opacity="0.28" stroke-width="2"/>
+  <g stroke="#B6BAB6" stroke-opacity="0.55" stroke-width="2">
+    <line x1="636" y1="150" x2="636" y2="300"/>
+    <line x1="650" y1="150" x2="650" y2="300"/>
+    <line x1="664" y1="150" x2="664" y2="300"/>
+    <line x1="632" y1="150" x2="668" y2="150"/>
+  </g>
+  <rect x="40" y="340" width="160" height="1" fill="#303434"/>
+  <text x="40" y="380" fill="#858A86" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11" font-weight="600" letter-spacing="1.6">COMPETITION SERIES</text>
+</svg>

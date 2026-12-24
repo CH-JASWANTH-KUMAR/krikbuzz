@@ -1,23 +1,18 @@
 "use client";
 
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Info, Radio, ShieldCheck, Target, Trophy } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
+import { AppIcon, CricketIcon } from "@/components/icons";
 import { FadeContent } from "@/components/react-bits/fade-content";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api/client";
 import { IS_DEMO_MODE } from "@/lib/config";
 import { useAuth } from "@/providers/auth-provider";
-
-const PERKS = [
-  { icon: Radio, text: "Ball-by-ball live updates with sequence-safe replay" },
-  { icon: Target, text: "Next-over run bucket predictions before each over locks" },
-  { icon: Trophy, text: "Server-scored leaderboards and moderated Fan Zone chat" },
-  { icon: ShieldCheck, text: "Secure server-side authentication & role enforcement" },
-] as const;
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const isSignup = mode === "signup";
@@ -60,7 +55,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         ? await signup({ email: email.trim(), password, name: name.trim() })
         : await login({ email: email.trim(), password });
       toast.success(isSignup ? `Welcome, ${res.user.name}!` : `Signed in as ${res.user.name}`);
-      router.push("/matches/demo");
+      router.push("/profile");
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -73,62 +68,68 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   };
 
   return (
-    <FadeContent className="grid w-full max-w-4xl overflow-hidden rounded-2xl border border-border bg-card lg:grid-cols-[1fr_1.05fr]">
-      <div className="match-hero-gradient hidden flex-col justify-between p-8 lg:flex">
-        <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-background/40 px-3 py-1 text-xs font-semibold text-foreground">
-            <span className="size-1.5 rounded-full bg-danger animate-live-dot" aria-hidden="true" />
-            Krikbuzz Live
+    <FadeContent className="grid w-full max-w-3xl overflow-hidden rounded-lg border border-border bg-card md:grid-cols-[0.95fr_1.05fr]">
+      <div className="relative hidden flex-col justify-between border-r border-border bg-surface-secondary p-8 md:flex">
+        <Image
+          src="/images/cricket/editorial/cricket-editorial.svg"
+          alt="Monochrome cricket ball editorial artwork"
+          fill
+          sizes="(min-width: 768px) 380px, 100vw"
+          className="pointer-events-none object-cover opacity-35"
+        />
+        <div className="relative z-10">
+          <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 py-1 text-[10px] font-semibold tracking-wider text-secondary-foreground uppercase">
+            <CricketIcon name="ball" size={12} />
+            Match Access
           </span>
-          <h2 className="mt-5 font-score text-4xl leading-tight font-extrabold text-foreground">
-            Every ball. Every over. Every prediction.
+          <h2 className="mt-5 font-score text-3xl leading-tight font-bold tracking-wide text-foreground">
+            Every ball. Every over. Every call.
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-foreground/85">
-            Stay locked into the live match centre with real-time scoreboards, grounded match Q&amp;A,
-            and competitive over-by-over predictions.
+          <p className="mt-3 text-sm leading-relaxed text-secondary-foreground">
+            Sign in to submit next-over predictions, track your match points, and join Fan Zone
+            discussions.
           </p>
         </div>
 
-        <ul className="mt-8 space-y-3 text-xs font-medium text-foreground/90">
-          {PERKS.map((perk) => {
-            const Icon = perk.icon;
-            return (
-              <li key={perk.text} className="flex items-center gap-2.5">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-background/40 text-accent">
-                  <Icon className="size-3.5" aria-hidden="true" />
-                </span>
-                <span>{perk.text}</span>
-              </li>
-            );
-          })}
+        <ul className="relative z-10 mt-8 space-y-2.5 text-xs text-secondary-foreground">
+          <li className="flex items-center gap-2">
+            <AppIcon name="shield_check" size={14} className="text-foreground" />
+            Server-side authentication &amp; RBAC
+          </li>
+          <li className="flex items-center gap-2">
+            <CricketIcon name="powerplay" size={14} className="text-foreground" />
+            Next-over 10/3/0 prediction scoring
+          </li>
+          <li className="flex items-center gap-2">
+            <AppIcon name="message" size={14} className="text-foreground" />
+            Persistent WebSocket Fan Zone chat
+          </li>
         </ul>
       </div>
 
       <div className="p-6 sm:p-8">
-        <h1 className="font-score text-3xl font-bold text-foreground">
+        <h1 className="font-score text-2xl font-bold tracking-wide text-foreground sm:text-3xl">
           {isSignup ? "Create account" : "Sign in"}
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="mt-1 text-sm text-secondary-foreground">
           {isSignup
-            ? "Join Krikbuzz Live to submit predictions and chat in Fan Zone."
-            : "Welcome back. Sign in to track your predictions and rank."}
+            ? "Join Krikbuzz Live to participate in predictions and Fan Zone."
+            : "Access your predictions, profile, and live match discussions."}
         </p>
 
         {IS_DEMO_MODE && (
-          <div className="mt-4 flex items-start gap-2 rounded-lg border border-accent/35 bg-surface-raised px-3 py-2 text-xs text-muted-foreground">
-            <Info className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+          <div className="mt-4 flex items-start gap-2 rounded-md border border-border bg-surface-secondary px-3 py-2 text-xs text-secondary-foreground">
+            <AppIcon name="info" size={14} className="mt-0.5 text-foreground" />
             <span>
-              Demo mode (<code className="font-mono text-foreground">NEXT_PUBLIC_DEMO_MODE=true</code>
-              ). Set it to <code className="font-mono text-foreground">false</code> to authenticate
-              against the real API.
+              Demo mode is enabled (<code className="font-mono text-foreground">NEXT_PUBLIC_DEMO_MODE=true</code>).
             </span>
           </div>
         )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="mt-5 space-y-4" noValidate>
+        <form onSubmit={(e) => void handleSubmit(e)} className="mt-6 space-y-4" noValidate>
           {isSignup && (
             <div className="space-y-1.5">
-              <label htmlFor="auth-name" className="text-sm font-medium text-foreground">
+              <label htmlFor="auth-name" className="text-xs font-medium text-foreground">
                 Display name
               </label>
               <Input
@@ -138,13 +139,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Cricket Fan"
-                className="h-11 border-input bg-background text-foreground placeholder:text-text-subtle focus-visible:ring-ring"
+                className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground"
               />
             </div>
           )}
 
           <div className="space-y-1.5">
-            <label htmlFor="auth-email" className="text-sm font-medium text-foreground">
+            <label htmlFor="auth-email" className="text-xs font-medium text-foreground">
               Email address
             </label>
             <Input
@@ -155,12 +156,12 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="fan@example.com"
-              className="h-11 border-input bg-background text-foreground placeholder:text-text-subtle focus-visible:ring-ring"
+              className="h-10 border-input bg-background text-foreground placeholder:text-muted-foreground"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="auth-password" className="text-sm font-medium text-foreground">
+            <label htmlFor="auth-password" className="text-xs font-medium text-foreground">
               Password
             </label>
             <div className="relative">
@@ -172,13 +173,13 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                className="h-11 border-input bg-background pr-11 text-foreground placeholder:text-text-subtle focus-visible:ring-ring"
+                className="h-10 border-input bg-background pr-10 text-foreground placeholder:text-muted-foreground"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -192,7 +193,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           {error && (
             <p
               role="alert"
-              className="rounded-lg border border-danger/35 bg-danger-surface px-3 py-2 text-xs font-medium text-foreground"
+              className="rounded-md border border-danger/35 bg-danger-surface px-3 py-2 text-xs font-medium text-danger"
             >
               {error}
             </p>
@@ -201,7 +202,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           <Button
             type="submit"
             disabled={submitting}
-            className="h-11 w-full bg-primary font-semibold text-primary-foreground hover:bg-primary-hover"
+            className="h-10 w-full bg-primary font-semibold text-primary-foreground hover:bg-primary-hover"
           >
             {submitting
               ? isSignup
@@ -213,18 +214,18 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
           </Button>
         </form>
 
-        <p className="mt-5 text-center text-sm text-muted-foreground">
+        <p className="mt-5 text-center text-xs text-muted-foreground">
           {isSignup ? (
             <>
               Already have an account?{" "}
-              <Link href="/login" className="font-semibold text-accent hover:underline">
+              <Link href="/login" className="font-semibold text-foreground hover:underline">
                 Sign in
               </Link>
             </>
           ) : (
             <>
               New to Krikbuzz Live?{" "}
-              <Link href="/signup" className="font-semibold text-accent hover:underline">
+              <Link href="/signup" className="font-semibold text-foreground hover:underline">
                 Create account
               </Link>
             </>

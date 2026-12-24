@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="675" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D0F0F"/>
+      <stop offset="55%" stop-color="#171A1A"/>
+      <stop offset="100%" stop-color="#080909"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="62%" r="48%">
+      <stop offset="0%" stop-color="#292D2D" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#080909" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F4F4F1" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#F4F4F1" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="675" fill="url(#bg)"/>
+  <rect width="1200" height="675" fill="url(#glow)"/>
+  <!-- Floodlight beams -->
+  <polygon points="180,95 340,675 60,675" fill="url(#beam)"/>
+  <polygon points="1020,95 1140,675 860,675" fill="url(#beam)"/>
+  <!-- Stadium Bowl Rings -->
+  <ellipse cx="600" cy="520" rx="540" ry="170" stroke="#303434" stroke-width="1.5"/>
+  <ellipse cx="600" cy="520" rx="465" ry="138" stroke="#292D2D" stroke-width="1.5"/>
+  <ellipse cx="600" cy="520" rx="390" ry="108" stroke="#303434" stroke-width="1.5"/>
+  <ellipse cx="600" cy="520" rx="300" ry="76" stroke="#858A86" stroke-opacity="0.45" stroke-width="1.5" stroke-dasharray="8 8"/>
+  <!-- 22-yard pitch -->
+  <rect x="556" y="476" width="88" height="88" rx="6" fill="#202323" stroke="#858A86" stroke-opacity="0.5" stroke-width="1.2"/>
+  <line x1="566" y1="490" x2="634" y2="490" stroke="#F4F4F1" stroke-opacity="0.45" stroke-width="1.5"/>
+  <line x1="566" y1="550" x2="634" y2="550" stroke="#F4F4F1" stroke-opacity="0.45" stroke-width="1.5"/>
+  <!-- Left & Right Floodlight Towers -->
+  <g stroke="#B6BAB6" stroke-opacity="0.55" stroke-width="2">
+    <line x1="180" y1="95" x2="180" y2="335"/>
+    <rect x="148" y="68" width="64" height="32" rx="4" fill="#171A1A"/>
+    <line x1="1020" y1="95" x2="1020" y2="335"/>
+    <rect x="988" y="68" width="64" height="32" rx="4" fill="#171A1A"/>
+  </g>
+  <g fill="#F4F4F1" fill-opacity="0.75">
+    <circle cx="164" cy="84" r="3"/><circle cx="180" cy="84" r="3"/><circle cx="196" cy="84" r="3"/>
+    <circle cx="1004" cy="84" r="3"/><circle cx="1020" cy="84" r="3"/><circle cx="1036" cy="84" r="3"/>
+  </g>
+  <!-- Editorial grid hairlines -->
+  <line x1="0" y1="225" x2="1200" y2="225" stroke="#303434" stroke-opacity="0.35" stroke-width="1"/>
+  <line x1="600" y1="0" x2="600" y2="675" stroke="#303434" stroke-opacity="0.25" stroke-width="1"/>
+  <!-- Minimal caption badge -->
+  <rect x="48" y="48" width="220" height="32" rx="16" fill="#111313" stroke="#303434"/>
+  <text x="68" y="69" fill="#B6BAB6" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12" font-weight="600" letter-spacing="1.4">KRIKBUZZ STADIUM VIEW</text>
+</svg>

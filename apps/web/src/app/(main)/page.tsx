@@ -5,7 +5,7 @@ import { HeroSkeleton } from "@/components/states/view-states";
 
 export default function HomePage() {
   return (
-    <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 sm:px-6 md:pb-12">
+    <div className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 sm:px-6 lg:px-8 md:pb-12">
       <Suspense fallback={<HeroSkeleton />}>
         <HomeClient />
       </Suspense>

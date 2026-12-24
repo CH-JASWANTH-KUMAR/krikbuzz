@@ -11,15 +11,15 @@ export default function MainLayout({ children }: { children: ReactNode }) {
       >
         Skip to main content
       </a>
-      <Suspense fallback={<div className="h-14 border-b border-border bg-background" />}>
+      <Suspense fallback={<div className="h-14 border-b border-border bg-navigation" />}>
         <AppHeader />
       </Suspense>
       <main id="main-content" tabIndex={-1} className="flex flex-1 flex-col outline-none">
         <Suspense fallback={<div className="flex-1 bg-background" />}>{children}</Suspense>
       </main>
-      <footer className="hidden border-t border-border bg-background/80 py-5 md:block">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 text-xs text-text-subtle">
-          <span>Krikbuzz Live · Real-time cricket match centre</span>
+      <footer className="hidden border-t border-border bg-navigation py-6 md:block">
+        <div className="mx-auto flex max-w-[1440px] items-center justify-between px-6 lg:px-8 text-xs text-muted-foreground">
+          <span>Krikbuzz Live · Editorial cricket broadcast &amp; match centre</span>
           <Suspense fallback={<span>Checking service status…</span>}>
             <FooterServiceStatus />
           </Suspense>

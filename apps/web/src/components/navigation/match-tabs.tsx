@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MessageSquare, MoreHorizontal, Sparkles } from "lucide-react";
+import { AppIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { MoreHorizontal } from "lucide-react";
 
 const PRIMARY_TABS = [
   { key: "overview", label: "Overview", segment: "" },
@@ -44,16 +45,16 @@ export function MatchTabs({ matchId }: { matchId: string }) {
               href={href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative inline-flex min-h-[40px] shrink-0 items-center rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                "relative inline-flex min-h-[40px] shrink-0 items-center rounded-sm px-3.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                 isActive
-                  ? "bg-surface-selected text-foreground"
-                  : "text-muted-foreground hover:bg-surface-raised hover:text-foreground",
+                  ? "text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               {tab.label}
               {isActive && (
                 <span
-                  className="absolute inset-x-3 -bottom-1 h-0.5 rounded-full bg-accent"
+                  className="absolute inset-x-3 -bottom-1 h-[2px] bg-foreground"
                   aria-hidden="true"
                 />
               )}
@@ -61,32 +62,44 @@ export function MatchTabs({ matchId }: { matchId: string }) {
           );
         })}
 
-        {/* Direct tabs visible on laptop (1024-1439px); hidden on mobile (in bottom nav) and 1440px+ (in side rail) */}
+        {/* Direct tabs visible on laptop (1024-1279px); hidden on mobile (bottom nav) and 1280px+ (side rail) */}
         <Link
           href={`${basePath}/fan-zone`}
           aria-current={pathname === `${basePath}/fan-zone` ? "page" : undefined}
           className={cn(
-            "relative hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex min-[1440px]:hidden",
+            "relative hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-sm px-3.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex min-[1280px]:hidden",
             pathname === `${basePath}/fan-zone`
-              ? "bg-surface-selected text-foreground"
-              : "text-muted-foreground hover:bg-surface-raised hover:text-foreground",
+              ? "text-foreground"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
-          <MessageSquare className="size-3.5" aria-hidden="true" />
+          <AppIcon name="message" size={14} />
           Fan Zone
+          {pathname === `${basePath}/fan-zone` && (
+            <span
+              className="absolute inset-x-3 -bottom-1 h-[2px] bg-foreground"
+              aria-hidden="true"
+            />
+          )}
         </Link>
         <Link
           href={`${basePath}/ask`}
           aria-current={pathname === `${basePath}/ask` ? "page" : undefined}
           className={cn(
-            "relative hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex min-[1440px]:hidden",
+            "relative hidden min-h-[40px] shrink-0 items-center gap-1.5 rounded-sm px-3.5 py-2 text-[13px] font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-ring lg:inline-flex min-[1280px]:hidden",
             pathname === `${basePath}/ask`
-              ? "bg-surface-selected text-foreground"
-              : "text-muted-foreground hover:bg-surface-raised hover:text-foreground",
+              ? "text-foreground"
+              : "text-muted-foreground hover:text-foreground",
           )}
         >
-          <Sparkles className="size-3.5" aria-hidden="true" />
+          <AppIcon name="sparkles" size={14} />
           Ask Match
+          {pathname === `${basePath}/ask` && (
+            <span
+              className="absolute inset-x-3 -bottom-1 h-[2px] bg-foreground"
+              aria-hidden="true"
+            />
+          )}
         </Link>
       </nav>
 
@@ -102,13 +115,13 @@ export function MatchTabs({ matchId }: { matchId: string }) {
           <DropdownMenuContent align="end" className="border-border bg-popover text-popover-foreground">
             <DropdownMenuItem asChild>
               <Link href={`${basePath}/fan-zone`} className="cursor-pointer">
-                <MessageSquare className="size-4" aria-hidden="true" />
+                <AppIcon name="message" size={14} />
                 Fan Zone
               </Link>
             </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href={`${basePath}/ask`} className="cursor-pointer">
-                <Sparkles className="size-4" aria-hidden="true" />
+                <AppIcon name="sparkles" size={14} />
                 Ask the Match
               </Link>
             </DropdownMenuItem>

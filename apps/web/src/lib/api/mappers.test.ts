@@ -2,6 +2,51 @@ import { describe, expect, it } from "vitest";
 import { buildMatchDetailFromApi, cricketOversToLegalBalls } from "@/lib/api/mappers";
 import type { ApiBallRecord, ApiMatchRecord } from "@/lib/api/types";
 
+describe("Phase 8.13 — Batting order integrity & score reconciliation", () => {
+  it("preserves original batting entry order even after openers are dismissed", () => {
+    const match: ApiMatchRecord = {
+      id: "demo",
+      series: "Demo Series",
+      venue: "Coastal Stadium",
+      format: "T20",
+      status: "live",
+      source: "simulated",
+      teamAName: "Royal Titans",
+      teamACode: "RYT",
+      teamBName: "Blue Chargers",
+      teamBCode: "BLC",
+      tossSummary: "Blue Chargers opted to bowl",
+      currentInnings: 1,
+      cycleNumber: 1,
+      nextSeq: 7,
+      target: null,
+      oversPerInnings: 20,
+      scores: [],
+    };
+    const ts = new Date().toISOString();
+    const balls: ApiBallRecord[] = [
+      { id: "b1", matchId: "demo", seq: 1, cycleNumber: 1, inningsNumber: 1, overNumber: 1, legalBallInOver: 1, isLegalDelivery: true, batterName: "R. Menon", bowlerName: "T. Iqbal", runsBatter: 4, runsExtras: 0, totalRuns: 4, extraType: "none", isWicket: false, wicketType: null, dismissedBatter: null, commentary: null, commentaryStatus: "ready", createdAt: ts },
+      { id: "b2", matchId: "demo", seq: 2, cycleNumber: 1, inningsNumber: 1, overNumber: 1, legalBallInOver: 2, isLegalDelivery: true, batterName: "S. Verma", bowlerName: "T. Iqbal", runsBatter: 6, runsExtras: 0, totalRuns: 6, extraType: "none", isWicket: false, wicketType: null, dismissedBatter: null, commentary: null, commentaryStatus: "ready", createdAt: ts },
+      { id: "b3", matchId: "demo", seq: 3, cycleNumber: 1, inningsNumber: 1, overNumber: 1, legalBallInOver: 3, isLegalDelivery: true, batterName: "S. Verma", bowlerName: "T. Iqbal", runsBatter: 0, runsExtras: 0, totalRuns: 0, extraType: "none", isWicket: true, wicketType: "caught", dismissedBatter: "S. Verma", commentary: null, commentaryStatus: "ready", createdAt: ts },
+      { id: "b4", matchId: "demo", seq: 4, cycleNumber: 1, inningsNumber: 1, overNumber: 1, legalBallInOver: 4, isLegalDelivery: true, batterName: "H. Gill", bowlerName: "T. Iqbal", runsBatter: 2, runsExtras: 0, totalRuns: 2, extraType: "none", isWicket: false, wicketType: null, dismissedBatter: null, commentary: null, commentaryStatus: "ready", createdAt: ts },
+      { id: "b5", matchId: "demo", seq: 5, cycleNumber: 1, inningsNumber: 1, overNumber: 1, legalBallInOver: 5, isLegalDelivery: true, batterName: "R. Menon", bowlerName: "T. Iqbal", runsBatter: 0, runsExtras: 0, totalRuns: 0, extraType: "none", isWicket: true, wicketType: "bowled", dismissedBatter: "R. Menon", commentary: null, commentaryStatus: "ready", createdAt: ts },
+      { id: "b6", matchId: "demo", seq: 6, cycleNumber: 1, inningsNumber: 1, overNumber: 1, legalBallInOver: 6, isLegalDelivery: true, batterName: "A. Kapoor", bowlerName: "T. Iqbal", runsBatter: 1, runsExtras: 0, totalRuns: 1, extraType: "none", isWicket: false, wicketType: null, dismissedBatter: null, commentary: null, commentaryStatus: "ready", createdAt: ts },
+    ];
+
+    const detail = buildMatchDetailFromApi(match, balls);
+    const inn1 = detail.innings[0]!;
+    expect(inn1.batting.map((b) => b.name)).toEqual(["R. Menon", "S. Verma", "H. Gill", "A. Kapoor"]);
+    expect(inn1.batting[0]?.isOut).toBe(true);
+    expect(inn1.batting[1]?.isOut).toBe(true);
+    expect(inn1.batting[2]?.isOut).toBe(false);
+    expect(inn1.batting[3]?.isOut).toBe(false);
+    const sumBatter = inn1.batting.reduce((s, b) => s + b.runs, 0);
+    const totalExtras = inn1.extras.wides + inn1.extras.noBalls + inn1.extras.byes + inn1.extras.legByes;
+    expect(sumBatter + totalExtras).toBe(inn1.runs);
+    expect(detail.partnership).toEqual({ runs: 1, balls: 1 });
+  });
+});
+
 describe("Live API to UI match mapper", () => {
   it("derives innings totals, batters, bowlers, legal overs, and commentary from persisted balls", () => {
     const match: ApiMatchRecord = {

@@ -1,9 +1,11 @@
+import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import cors from "cors";
 import express, { type Express } from "express";
 import rateLimit from "express-rate-limit";
 import helmet from "helmet";
 import { pinoHttp } from "pino-http";
+import { z } from "zod";
 import {
   askMatchSchema,
   createChatSchema,
@@ -52,6 +54,10 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
   const repo = deps.repo ?? new InMemoryRepository();
   const ai = deps.ai ?? new UnavailableAiProvider(env.ALLOW_DEV_MODERATION_FALLBACK);
   const chatLimiter = new ChatRateLimiter(5, 10_000);
+  const reactionLimiter = new ChatRateLimiter(20, 10_000);
+  const reactionPayloadSchema = z.object({
+    reaction: z.enum(["love", "fire", "clap", "wow", "laugh", "perfect"]),
+  });
   const requireAuth = createRequireAuth(() => env.JWT_SECRET);
 
   app.use(helmet());
@@ -608,6 +614,54 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     });
     deps.hub?.broadcastChat(message);
     res.status(201).json({ message });
+  });
+
+  // 6b. Ephemeral Fan Zone Quick Reactions (separate from chat_messages & 5/10s message limit)
+  app.post("/api/matches/:id/reactions", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const parsed = reactionPayloadSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid reaction type." },
+      });
+      return;
+    }
+    const userId = req.user!.sub;
+    const currentUser = await repo.findUserById(userId);
+    if (!currentUser) {
+      res.status(401).json({
+        error: {
+          code: "AUTH_SESSION_INVALID",
+          message: "Your session is no longer valid. Please sign in again.",
+        },
+      });
+      return;
+    }
+    if (!reactionLimiter.allow(userId)) {
+      res.status(429).json({
+        error: {
+          code: "REACTION_RATE_LIMITED",
+          message: "Too many reactions sent. Please slow down briefly.",
+        },
+      });
+      return;
+    }
+
+    const event = {
+      type: "chat.reaction" as const,
+      id: randomUUID(),
+      matchId,
+      reaction: parsed.data.reaction,
+      userName: currentUser.name,
+      timestamp: new Date().toISOString(),
+    };
+    deps.hub?.broadcastJson(matchId, event);
+    res.status(202).json({ event });
   });
 
   // 7. Ask the Match (source-aware grounding: simulator BBB + provider scores_json/scorecard)

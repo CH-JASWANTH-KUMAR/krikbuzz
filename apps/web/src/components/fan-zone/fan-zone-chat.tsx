@@ -25,6 +25,15 @@ function mergeMessagesById(...groups: ChatMessageItem[][]): ChatMessageItem[] {
   return result;
 }
 
+const QUICK_REACTIONS = [
+  { id: "love", emoji: "❤️", label: "Love reaction" },
+  { id: "fire", emoji: "🔥", label: "Fire reaction" },
+  { id: "clap", emoji: "👏", label: "Clap reaction" },
+  { id: "wow", emoji: "😮", label: "Wow reaction" },
+  { id: "laugh", emoji: "😂", label: "Laugh reaction" },
+  { id: "perfect", emoji: "💯", label: "Perfect reaction" },
+] as const;
+
 export function FanZoneChat({
   initialMessages,
   liveMessages = [],
@@ -43,6 +52,10 @@ export function FanZoneChat({
 
   const [localMessages, setLocalMessages] = React.useState<ChatMessageItem[]>([]);
   const [draft, setDraft] = React.useState("");
+  const [burstReactions, setBurstReactions] = React.useState<
+    Array<{ id: string; emoji: string }>
+  >([]);
+  const reactionSeqRef = React.useRef(1);
   const [feedback, setFeedback] = React.useState<{
     tone: "moderation" | "ratelimit" | "unavailable" | "auth" | "network";
     text: string;
@@ -189,6 +202,26 @@ export function FanZoneChat({
     }
   };
 
+  const sendReaction = (reaction: (typeof QUICK_REACTIONS)[number]) => {
+    const id = `rx-${reactionSeqRef.current++}`;
+    setBurstReactions((prev) => [...prev.slice(-7), { id, emoji: reaction.emoji }]);
+    setTimeout(() => {
+      setBurstReactions((prev) => prev.filter((item) => item.id !== id));
+    }, 1200);
+
+    if (isRealMode && matchId && isAuthenticated && token) {
+      const baseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+      void fetch(`${baseUrl}/api/matches/${encodeURIComponent(matchId)}/reactions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ reaction: reaction.id }),
+      }).catch(() => {});
+    }
+  };
+
   return (
     <section
       aria-label="Fan Zone chat"
@@ -295,6 +328,41 @@ export function FanZoneChat({
             <span>{feedback.text}</span>
           </div>
         )}
+        {/* Ephemeral quick reactions — completely separate from chat_messages & composer */}
+        <div
+          aria-label="Quick reactions"
+          className="relative mb-2 flex items-center justify-between gap-1 border-b border-border/70 pb-2"
+        >
+          <div className="flex flex-wrap items-center gap-1">
+            {QUICK_REACTIONS.map((rx) => (
+              <button
+                key={rx.id}
+                type="button"
+                onClick={() => sendReaction(rx)}
+                aria-label={rx.label}
+                title={rx.label}
+                className="inline-flex size-8 items-center justify-center rounded-md border border-border bg-surface-secondary text-sm transition-transform hover:scale-110 hover:bg-surface-hover active:scale-95 focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span aria-hidden="true">{rx.emoji}</span>
+              </button>
+            ))}
+          </div>
+          {burstReactions.length > 0 && (
+            <div
+              aria-live="polite"
+              className="pointer-events-none flex items-center gap-1 pr-1"
+            >
+              {burstReactions.map((item) => (
+                <span
+                  key={item.id}
+                  className="inline-block animate-bounce text-base motion-reduce:animate-none"
+                >
+                  {item.emoji}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
         <div className="flex items-end gap-2">
           <Textarea
             value={draft}

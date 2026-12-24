@@ -4,6 +4,7 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AppIcon, CricketIcon, DecorativeIcon } from "@/components/icons";
+import { LiveScoreTicker } from "@/components/match/live-ticker";
 import { MatchCard } from "@/components/match/match-card";
 import {
   ProviderMatchCard,
@@ -279,6 +280,9 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
             )}
           </div>
         </div>
+
+        {/* Live Score Ticker (real synced live matches only) */}
+        {liveMatches.length > 0 && <LiveScoreTicker matches={liveMatches} />}
 
         {/* B. Featured Match */}
         {featuredLive ? (

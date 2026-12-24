@@ -100,9 +100,10 @@ function buildInningsSummary(
   let wickets = 0;
   let legalBalls = 0;
   const extras = { wides: 0, noBalls: 0, byes: 0, legByes: 0 };
-  const battersMap = new Map<string, BattingRow>();
+  const battersMap = new Map<string, BattingRow & { battingPosition: number }>();
   const bowlersMap = new Map<string, BowlingRow>();
   const fallOfWickets: InningsSummary["fallOfWickets"] = [];
+  let nextBattingPosition = 1;
 
   for (const ball of innBalls) {
     runs += ball.totalRuns;
@@ -112,7 +113,8 @@ function buildInningsSummary(
     if (ball.extraType === "bye") extras.byes += ball.runsExtras;
     if (ball.extraType === "leg_bye") extras.legByes += ball.runsExtras;
 
-    const batter = battersMap.get(ball.batterName) ?? {
+    const existingBatter = battersMap.get(ball.batterName);
+    const batter = existingBatter ?? {
       id: `bat-${inningsNumber}-${ball.batterName}`,
       name: ball.batterName,
       dismissal: "not out",
@@ -121,6 +123,7 @@ function buildInningsSummary(
       fours: 0,
       sixes: 0,
       isOut: false,
+      battingPosition: nextBattingPosition++,
     };
     batter.runs += ball.runsBatter;
     if (ball.extraType !== "wide") batter.balls += 1;
@@ -128,13 +131,23 @@ function buildInningsSummary(
     if (ball.runsBatter === 6) batter.sixes += 1;
     if (ball.isWicket) {
       wickets += 1;
-      batter.isOut = true;
-      batter.dismissal = ball.wicketType ?? "out";
+      const dismissedName = ball.dismissedBatter ?? ball.batterName;
+      if (dismissedName === ball.batterName) {
+        batter.isOut = true;
+        batter.dismissal = ball.wicketType ?? "out";
+      } else {
+        const other = battersMap.get(dismissedName);
+        if (other) {
+          other.isOut = true;
+          other.dismissal = ball.wicketType ?? "run_out";
+          battersMap.set(dismissedName, other);
+        }
+      }
       fallOfWickets.push({
         wicket: wickets,
         score: runs,
         over: formatOvers(legalBalls),
-        batter: ball.dismissedBatter ?? ball.batterName,
+        batter: dismissedName,
       });
     }
     battersMap.set(ball.batterName, batter);
@@ -172,7 +185,23 @@ function buildInningsSummary(
     wickets,
     legalBalls,
     extras,
-    batting: [...battersMap.values()],
+    // Strictly preserve original batting entry order (never sort by runs, dismissal, or striker status).
+    batting: [...battersMap.values()]
+      .sort((a, b) => a.battingPosition - b.battingPosition)
+      .map((entry) => {
+        const row: BattingRow = {
+          id: entry.id,
+          name: entry.name,
+          dismissal: entry.dismissal,
+          runs: entry.runs,
+          balls: entry.balls,
+          fours: entry.fours,
+          sixes: entry.sixes,
+          isOut: entry.isOut,
+          ...(entry.onStrike ? { onStrike: true } : {}),
+        };
+        return row;
+      }),
     bowling: [...bowlersMap.values()],
     fallOfWickets,
   };

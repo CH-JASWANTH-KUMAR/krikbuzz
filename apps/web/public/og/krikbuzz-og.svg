@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#080909"/>
+  <g stroke="#202323" stroke-width="1">
+    <line x1="0" y1="157.5" x2="1200" y2="157.5"/>
+    <line x1="0" y1="315" x2="1200" y2="315"/>
+    <line x1="0" y1="472.5" x2="1200" y2="472.5"/>
+    <line x1="300" y1="0" x2="300" y2="630"/>
+    <line x1="600" y1="0" x2="600" y2="630"/>
+    <line x1="900" y1="0" x2="900" y2="630"/>
+  </g>
+  <!-- Emblem -->
+  <rect x="110" y="196" width="112" height="112" rx="24" fill="#111313" stroke="#303434" stroke-width="2"/>
+  <circle cx="162" cy="252" r="28" stroke="#F4F4F1" stroke-width="5"/>
+  <path d="M145 232C155 245 155 259 145 272" stroke="#F4F4F1" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="4 5"/>
+  <path d="M179 232C169 245 169 259 179 272" stroke="#C96F6B" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="4 5"/>
+  <path d="M196 237C203 246 203 258 196 267" stroke="#F4F4F1" stroke-width="4" stroke-linecap="round"/>
+  <!-- Title -->
+  <text x="110" y="388" fill="#F4F4F1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="68" font-weight="800" letter-spacing="4">KRIKBUZZ LIVE</text>
+  <text x="110" y="446" fill="#B6BAB6" font-family="ui-sans-serif, system-ui, sans-serif" font-size="26" font-weight="400">Live cricket scores, match centre, commentary, predictions &amp; grounded AI.</text>
+  <!-- Bottom bar -->
+  <rect x="110" y="510" width="980" height="1" fill="#303434"/>
+  <text x="110" y="548" fill="#858A86" font-family="ui-sans-serif, system-ui, sans-serif" font-size="16" font-weight="600" letter-spacing="2">EDITORIAL CRICKET BROADCAST PLATFORM</text>
+</svg>

@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useSearchParams } from "next/navigation";
+import Image from "next/image";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppIcon } from "@/components/icons";
 import { ProviderMatchCard, formatShortSync } from "@/components/match/provider-match-card";
 import { EmptyState, ErrorState, HeroSkeleton } from "@/components/states/view-states";
@@ -13,10 +14,47 @@ import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 12;
 
+type FormatId = "all" | "ODI" | "T20" | "TEST";
+
+const FORMAT_TILES: Array<{
+  id: FormatId;
+  label: string;
+  caption: string;
+  image?: string;
+}> = [
+  {
+    id: "all",
+    label: "All Formats",
+    caption: "Every synced fixture",
+    image: "/images/cricket/venues/stadium-floodlights.svg",
+  },
+  {
+    id: "ODI",
+    label: "ODI",
+    caption: "50-over internationals & List A",
+    image: "/images/formats/odi-format.svg",
+  },
+  {
+    id: "T20",
+    label: "T20",
+    caption: "High-tempo night cricket",
+    image: "/images/formats/t20-format.svg",
+  },
+  {
+    id: "TEST",
+    label: "Test",
+    caption: "Multi-day red-ball cricket",
+    image: "/images/formats/test-format.svg",
+  },
+];
+
 export function MatchesClient() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
   const initialStatus = searchParams.get("status");
   const initialQuery = searchParams.get("q") ?? "";
+  const initialFormat = (searchParams.get("format") ?? "all").toUpperCase();
 
   const matchesQuery = useMatches();
   const [search, setSearch] = React.useState(initialQuery);
@@ -25,9 +63,34 @@ export function MatchesClient() {
       ? initialStatus
       : "all",
   );
-  const [formatFilter, setFormatFilter] = React.useState<"all" | "ODI" | "T20" | "TEST">("all");
+  const [formatFilter, setFormatFilter] = React.useState<FormatId>(
+    initialFormat === "ODI" || initialFormat === "T20" || initialFormat === "TEST"
+      ? (initialFormat as FormatId)
+      : "all",
+  );
   const [selectedCompetition, setSelectedCompetition] = React.useState<string>("all");
   const [page, setPage] = React.useState(1);
+
+  const syncUrlParams = React.useCallback(
+    (next: { status?: string; format?: string; q?: string }) => {
+      const params = new URLSearchParams(searchParams.toString());
+      if (next.status !== undefined) {
+        if (next.status === "all") params.delete("status");
+        else params.set("status", next.status);
+      }
+      if (next.format !== undefined) {
+        if (next.format === "all") params.delete("format");
+        else params.set("format", next.format);
+      }
+      if (next.q !== undefined) {
+        if (!next.q.trim()) params.delete("q");
+        else params.set("q", next.q.trim());
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+    },
+    [pathname, router, searchParams],
+  );
 
   const rawMatches = React.useMemo(
     () => matchesQuery.data?.matches ?? [],
@@ -58,12 +121,18 @@ export function MatchesClient() {
 
   const isLiveStatus = (s: ApiMatchRecord["status"]) => s === "live" || s === "innings_break";
   const normalizedQuery = search.trim().toLowerCase();
-
   const competitions = [...new Set(providerMatches.map((m) => m.series))].sort();
 
   const totalLiveCount = providerMatches.filter((m) => isLiveStatus(m.status)).length;
   const totalUpcomingCount = providerMatches.filter((m) => m.status === "upcoming").length;
   const totalCompletedCount = providerMatches.filter((m) => m.status === "completed").length;
+
+  const formatCounts: Record<FormatId, number> = {
+    all: providerMatches.length,
+    ODI: providerMatches.filter((m) => m.format.toUpperCase() === "ODI").length,
+    T20: providerMatches.filter((m) => m.format.toUpperCase() === "T20").length,
+    TEST: providerMatches.filter((m) => m.format.toUpperCase() === "TEST").length,
+  };
 
   const filtered = providerMatches.filter((m) => {
     if (statusFilter === "live" && !isLiveStatus(m.status)) return false;
@@ -104,7 +173,7 @@ export function MatchesClient() {
             Matches
           </h1>
           <p className="mt-1 text-sm text-secondary-foreground">
-            Browse all synced live, upcoming, and completed fixtures by competition and format.
+            Browse all synced live, upcoming, and completed fixtures by format and competition.
           </p>
         </div>
         {latestSyncLabel && (
@@ -115,7 +184,68 @@ export function MatchesClient() {
         )}
       </div>
 
-      {/* Filters toolbar */}
+      {/* Image-based format selector */}
+      <section aria-label="Filter by cricket format" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {FORMAT_TILES.map((tile) => {
+          const active = formatFilter === tile.id;
+          return (
+            <button
+              key={tile.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setFormatFilter(tile.id);
+                setPage(1);
+                syncUrlParams({ format: tile.id });
+              }}
+              className={cn(
+                "group relative flex h-28 flex-col justify-between overflow-hidden rounded-lg border p-3.5 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring sm:h-32",
+                active
+                  ? "border-foreground bg-surface-selected"
+                  : "border-border bg-card hover:border-muted-foreground",
+              )}
+            >
+              {tile.image && (
+                <Image
+                  src={tile.image}
+                  alt=""
+                  fill
+                  sizes="(min-width: 1024px) 25vw, 50vw"
+                  className={cn(
+                    "pointer-events-none object-cover transition-opacity",
+                    active ? "opacity-55" : "opacity-35 group-hover:opacity-45",
+                  )}
+                  aria-hidden="true"
+                />
+              )}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/95 via-background/55 to-background/25"
+              />
+              <div className="relative z-10 flex items-center justify-between">
+                <span className="font-score text-xl font-bold tracking-wide text-foreground sm:text-2xl">
+                  {tile.label}
+                </span>
+                <span
+                  className={cn(
+                    "rounded-sm border px-1.5 py-0.5 text-[11px] font-semibold tabular-stats",
+                    active
+                      ? "border-foreground bg-primary text-primary-foreground"
+                      : "border-border bg-card/80 text-secondary-foreground",
+                  )}
+                >
+                  {formatCounts[tile.id]}
+                </span>
+              </div>
+              <p className="relative z-10 line-clamp-1 text-[11px] font-medium text-secondary-foreground">
+                {tile.caption}
+              </p>
+            </button>
+          );
+        })}
+      </section>
+
+      {/* Search & status toolbar */}
       <div className="space-y-3 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="relative flex-1 lg:max-w-sm">
@@ -129,6 +259,7 @@ export function MatchesClient() {
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
+                syncUrlParams({ q: e.target.value });
               }}
               placeholder="Search team, venue, or series…"
               aria-label="Search matches"
@@ -136,57 +267,33 @@ export function MatchesClient() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by status">
-              {(
-                [
-                  { id: "all", label: `All (${providerMatches.length})` },
-                  { id: "live", label: `Live (${totalLiveCount})` },
-                  { id: "upcoming", label: `Upcoming (${totalUpcomingCount})` },
-                  { id: "completed", label: `Completed (${totalCompletedCount})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(tab.id);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    "rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors tabular-stats",
-                    statusFilter === tab.id
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-surface-secondary text-secondary-foreground hover:text-foreground",
-                  )}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="hidden h-4 w-px bg-border sm:block" aria-hidden="true" />
-
-            <div className="flex items-center gap-1" role="group" aria-label="Filter by format">
-              {(["all", "ODI", "T20", "TEST"] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => {
-                    setFormatFilter(fmt);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    "rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors",
-                    formatFilter === fmt
-                      ? "border-foreground bg-surface-selected text-foreground"
-                      : "border-border bg-surface-secondary text-secondary-foreground hover:text-foreground",
-                  )}
-                >
-                  {fmt === "all" ? "All formats" : fmt}
-                </button>
-              ))}
-            </div>
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Filter by status">
+            {(
+              [
+                { id: "all", label: `All (${providerMatches.length})` },
+                { id: "live", label: `Live (${totalLiveCount})` },
+                { id: "upcoming", label: `Upcoming (${totalUpcomingCount})` },
+                { id: "completed", label: `Completed (${totalCompletedCount})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(tab.id);
+                  setPage(1);
+                  syncUrlParams({ status: tab.id });
+                }}
+                className={cn(
+                  "rounded-sm border px-2.5 py-1 text-xs font-medium transition-colors tabular-stats",
+                  statusFilter === tab.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border bg-surface-secondary text-secondary-foreground hover:text-foreground",
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -246,6 +353,8 @@ export function MatchesClient() {
                 setStatusFilter("all");
                 setFormatFilter("all");
                 setSelectedCompetition("all");
+                setPage(1);
+                syncUrlParams({ status: "all", format: "all", q: "" });
               }}
             >
               Reset filters

@@ -1,8 +1,14 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { AppIcon, CricketIcon } from "@/components/icons";
 import { AppHeader } from "@/components/navigation/app-header";
 import { Button } from "@/components/ui/button";
+
+export const metadata: Metadata = {
+  title: "Admin Operations Console",
+  robots: { index: false, follow: false },
+};
 
 export default function AdminPreviewPage() {
   return (

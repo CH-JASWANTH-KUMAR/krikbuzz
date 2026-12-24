@@ -23,13 +23,47 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+const metadataBase =
+  siteUrl && /^https?:\/\//.test(siteUrl) ? new URL(siteUrl) : undefined;
+
 export const metadata: Metadata = {
+  ...(metadataBase ? { metadataBase } : {}),
+  applicationName: "Krikbuzz Live",
   title: {
-    default: "Krikbuzz Live — Real-Time Cricket Match Centre",
+    default: "Krikbuzz Live — Live Cricket Scores, Match Centre & Fan Experience",
     template: "%s · Krikbuzz Live",
   },
   description:
-    "Live cricket scores, ball-by-ball commentary, next-over predictions, leaderboard, Fan Zone chat, and Ask the Match AI.",
+    "Follow live cricket scores, match scorecards, fixtures, commentary, predictions and fan discussions on Krikbuzz Live.",
+  icons: {
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+  },
+  openGraph: {
+    type: "website",
+    siteName: "Krikbuzz Live",
+    title: "Krikbuzz Live — Live Cricket Scores, Match Centre & Fan Experience",
+    description:
+      "Follow live cricket scores, match scorecards, fixtures, commentary, predictions and fan discussions on Krikbuzz Live.",
+    images: [
+      {
+        url: "/og/krikbuzz-og.svg",
+        width: 1200,
+        height: 630,
+        alt: "Krikbuzz Live — Editorial Cricket Broadcast Platform",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Krikbuzz Live — Live Cricket Scores, Match Centre & Fan Experience",
+    description:
+      "Follow live cricket scores, match scorecards, fixtures, commentary, predictions and fan discussions on Krikbuzz Live.",
+    images: ["/og/krikbuzz-og.svg"],
+  },
 };
 
 export const viewport: Viewport = {

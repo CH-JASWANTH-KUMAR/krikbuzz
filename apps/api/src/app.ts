@@ -516,7 +516,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     res.status(201).json({ message });
   });
 
-  // 7. Ask the Match
+  // 7. Ask the Match (source-aware grounding: simulator BBB + provider scores_json/scorecard)
   app.post("/api/matches/:id/ask", async (req, res) => {
     const matchId = req.params.id;
     const match = await repo.getMatchById(matchId);
@@ -533,15 +533,110 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     }
     const balls = await repo.getBallsSince(matchId, 0);
     const activeCycle = match.cycleNumber ?? 1;
-    const answer = await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings, {
+    const matchContext = {
+      matchId: match.id,
+      source: match.source ?? "simulated",
+      teamAName: match.teamAName,
+      teamBName: match.teamBName,
+      series: match.series,
+      venue: match.venue,
+      format: match.format,
+      status: match.status,
+      statusText: match.statusText ?? null,
+      tossSummary: match.tossSummary ?? null,
       target: match.target,
       cycleNumber: activeCycle,
-    });
+      currentInnings: match.currentInnings,
+      scores: match.scores ?? [],
+      lastSyncedAt: match.lastSyncedAt ? match.lastSyncedAt.toISOString() : null,
+    };
+
+    const detailed = ai.answerMatchQuestionDetailed
+      ? await ai.answerMatchQuestionDetailed(parsed.data.question, balls, match.currentInnings, {
+          target: match.target,
+          cycleNumber: activeCycle,
+          matchContext,
+        })
+      : {
+          answer: await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings, {
+            target: match.target,
+            cycleNumber: activeCycle,
+            matchContext,
+          }),
+          source: "deterministic_fallback" as const,
+          grounded: true,
+          contextVersion:
+            matchContext.source === "provider_live" ? "provider_aggregate_v1" : "simulator_bbb_v1",
+          answeredAt: new Date().toISOString(),
+        };
+
     logger.info(
-      { matchId, cycleNumber: activeCycle, refused: answer.startsWith("Insufficient stored") },
+      {
+        matchId,
+        source: matchContext.source,
+        answerSource: detailed.source,
+        grounded: detailed.grounded,
+        cycleNumber: activeCycle,
+      },
       "Ask Match answered",
     );
-    res.json({ answer });
+    res.json(detailed);
+  });
+
+  // 7a. On-demand cached provider scorecard endpoint
+  app.get("/api/matches/:id/scorecard", async (req, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    if ((match.source ?? "simulated") !== "provider_live" || !match.externalMatchId) {
+      res.json({
+        source: match.source ?? "simulated",
+        scorecard: null,
+        capabilities: {
+          hasScorecard: false,
+          hasBattingStats: false,
+          hasBowlingStats: false,
+        },
+        message: "Use /api/matches/:id/balls for simulator scorecard computation.",
+      });
+      return;
+    }
+    if (!deps.cricketData) {
+      res.status(503).json({
+        error: {
+          code: "PROVIDER_UNAVAILABLE",
+          message: "External cricket data provider is not initialized.",
+        },
+      });
+      return;
+    }
+    try {
+      const result = await deps.cricketData.getMatchScorecard(match.externalMatchId);
+      res.json({
+        source: "provider_live",
+        scorecard: result.data,
+        meta: result.meta,
+        capabilities: {
+          hasScorecard: Boolean(result.data && result.data.innings.length > 0),
+          hasBattingStats: Boolean(result.data?.hasBattingStats),
+          hasBowlingStats: Boolean(result.data?.hasBowlingStats),
+        },
+      });
+    } catch (err) {
+      logger.warn(
+        { matchId, err: err instanceof Error ? err.message : String(err) },
+        "Provider scorecard fetch unavailable",
+      );
+      res.status(502).json({
+        error: {
+          code: "SCORECARD_UNAVAILABLE",
+          message: "Detailed scorecard is temporarily unavailable for this match.",
+        },
+      });
+    }
   });
 
   // 7b. G2 AI Innings Summaries

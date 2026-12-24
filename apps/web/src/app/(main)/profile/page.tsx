@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProfileClient } from "@/components/profile/profile-client";
 import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
+
+export const metadata: Metadata = {
+  title: "Profile",
+  description: "Manage your Krikbuzz Live account and match centre preferences.",
+  robots: { index: false, follow: false },
+};
 
 export default function ProfilePage() {
   return (

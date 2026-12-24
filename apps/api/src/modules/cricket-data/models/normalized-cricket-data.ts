@@ -49,8 +49,10 @@ export interface NormalizedMatchSummary {
 }
 
 export interface NormalizedBattingRow {
+  playerId?: string | null;
   playerName: string;
   dismissal: string;
+  isNotOut?: boolean;
   runs: number;
   balls: number;
   fours: number;
@@ -59,11 +61,14 @@ export interface NormalizedBattingRow {
 }
 
 export interface NormalizedBowlingRow {
+  playerId?: string | null;
   playerName: string;
   overs: number;
   maidens: number;
   runs: number;
   wickets: number;
+  noBalls?: number;
+  wides?: number;
   economy: number;
 }
 
@@ -73,6 +78,8 @@ export interface NormalizedInningsScorecard {
   wickets: number;
   overs: number;
   extras: number;
+  extrasDetail?: Record<string, number> | null;
+  totals?: Record<string, unknown> | null;
   batting: NormalizedBattingRow[];
   bowling: NormalizedBowlingRow[];
 }
@@ -81,6 +88,12 @@ export interface NormalizedMatchScorecard {
   provider: string;
   externalMatchId: string;
   statusText: string;
+  tossWinner?: string | null;
+  tossChoice?: string | null;
+  matchStarted?: boolean;
+  matchEnded?: boolean;
+  hasBattingStats?: boolean;
+  hasBowlingStats?: boolean;
   innings: NormalizedInningsScorecard[];
   fetchedAt: string;
 }

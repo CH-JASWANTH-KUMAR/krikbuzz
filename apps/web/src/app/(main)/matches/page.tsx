@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { MatchesClient } from "@/components/match/matches-client";
 import { HeroSkeleton } from "@/components/states/view-states";
+
+export const metadata: Metadata = {
+  title: "Matches — Live Scores, Fixtures & Results",
+  description:
+    "Browse live cricket matches, upcoming fixtures, and recent results across ODI, T20, and Test formats.",
+};
 
 export default function MatchesPage() {
   return (

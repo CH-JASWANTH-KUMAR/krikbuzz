@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AppIcon, CricketIcon } from "@/components/icons";
+import { KrikbuzzBrand } from "./krikbuzz-brand";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -50,20 +51,9 @@ export function AppHeader() {
         <div className="flex min-w-0 items-center gap-6 lg:gap-8">
           <Link
             href="/"
-            className="flex shrink-0 items-center gap-2.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex shrink-0 items-center rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <span
-              className="flex size-7 items-center justify-center rounded-sm bg-primary font-score text-sm font-extrabold tracking-tight text-primary-foreground"
-              aria-hidden="true"
-            >
-              KB
-            </span>
-            <span className="font-score text-lg font-bold tracking-[0.06em] text-foreground">
-              KRIKBUZZ{" "}
-              <span className="font-sans text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                Live
-              </span>
-            </span>
+            <KrikbuzzBrand size="sm" />
           </Link>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">

@@ -13,12 +13,19 @@ import {
   type DeliveryInput,
   type PersistedBall,
 } from "../matches/scoring.js";
+import {
+  applyDeliveryToBattingState,
+  createInitialInningsBattingState,
+  DEMO_BATTING_LINEUP,
+  DEMO_BOWLERS,
+  selectNextBowler,
+  type InningsBattingState,
+  type SupportedDismissal,
+} from "./batting-state.js";
 import type { KrikbuzzRepository } from "../../repositories/types.js";
 import type { AppLogger } from "../../utils/logger.js";
 import type { MatchWebSocketHub } from "../../websocket/hub.js";
 
-const DEMO_BATTERS = ["R. Menon", "S. Verma", "K. Rao", "H. Gill", "A. Kapoor", "N. Fernando"];
-const DEMO_BOWLERS = ["T. Iqbal", "M. Curran", "A. Reed", "V. Das"];
 const MAX_COMMENTARY_CONCURRENCY = 2;
 const MAX_COMMENTARY_RETRIES = 2;
 
@@ -27,7 +34,7 @@ const OUTCOMES: Array<{
   runsExtras: number;
   extraType: DeliveryInput["extraType"];
   isWicket: boolean;
-  wicketType?: string;
+  wicketType?: SupportedDismissal;
 }> = [
   { runsBatter: 0, runsExtras: 0, extraType: "none", isWicket: false },
   { runsBatter: 1, runsExtras: 0, extraType: "none", isWicket: false },
@@ -48,6 +55,9 @@ export class DemoMatchSimulator {
   private readonly seenCommentaryKeys = new Set<string>();
   private inFlightCommentary = 0;
   private stopped = false;
+  private battingState: InningsBattingState = createInitialInningsBattingState(DEMO_BATTING_LINEUP);
+  private battingStateKey = "";
+  private currentBowler: { id: string; name: string } = DEMO_BOWLERS[0]!;
 
   constructor(
     private readonly repo: KrikbuzzRepository,
@@ -154,6 +164,14 @@ export class DemoMatchSimulator {
       }
     }
 
+    // Ensure batting lineup state is scoped strictly to (matchId, cycleNumber, inningsNumber).
+    const stateKey = `${matchId}:${activeCycle}:${currentInningsNum}`;
+    if (this.battingStateKey !== stateKey) {
+      this.battingState = createInitialInningsBattingState(DEMO_BATTING_LINEUP);
+      this.battingStateKey = stateKey;
+      this.currentBowler = selectNextBowler(this.battingState, DEMO_BOWLERS);
+    }
+
     const rawOutcome = OUTCOMES[this.tickCount % OUTCOMES.length]!;
     // Defensive guard: never emit a wicket if this innings is already at 10 wickets.
     const outcome =
@@ -161,8 +179,24 @@ export class DemoMatchSimulator {
         ? { runsBatter: 0, runsExtras: 0, extraType: "none" as const, isWicket: false }
         : rawOutcome;
 
-    const batter = DEMO_BATTERS[this.tickCount % DEMO_BATTERS.length]!;
-    const bowler = DEMO_BOWLERS[Math.floor(this.tickCount / 6) % DEMO_BOWLERS.length]!;
+    const transition = applyDeliveryToBattingState(
+      this.battingState,
+      {
+        runsBatter: outcome.runsBatter,
+        runsExtras: outcome.runsExtras,
+        extraType: outcome.extraType,
+        isWicket: outcome.isWicket,
+        dismissalType: outcome.isWicket ? (outcome.wicketType ?? "caught") : null,
+      },
+      this.currentBowler.id,
+    );
+    const batter = transition.strikerBefore?.name ?? DEMO_BATTING_LINEUP[0]!.name;
+    const bowler = this.currentBowler.name;
+    const dismissedName = transition.dismissedBatter?.name ?? (outcome.isWicket ? batter : null);
+    this.battingState = transition.state;
+    if (transition.overCompleted) {
+      this.currentBowler = selectNextBowler(this.battingState, DEMO_BOWLERS);
+    }
     this.tickCount += 1;
 
     const persistStart = Date.now();
@@ -173,9 +207,9 @@ export class DemoMatchSimulator {
       runsBatter: outcome.runsBatter,
       runsExtras: outcome.runsExtras,
       extraType: outcome.extraType,
-      isWicket: outcome.isWicket,
-      wicketType: outcome.wicketType ?? null,
-      dismissedBatter: outcome.isWicket ? batter : null,
+      isWicket: Boolean(outcome.isWicket && dismissedName),
+      wicketType: outcome.isWicket ? (outcome.wicketType ?? null) : null,
+      dismissedBatter: dismissedName,
     });
     const ballCycle = ball.cycleNumber ?? activeCycle;
 

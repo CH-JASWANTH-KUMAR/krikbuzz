@@ -287,6 +287,21 @@ export function buildMatchDetailFromApi(
         : `${activeScore.teamName} batting · ${activeScore.runs}/${activeScore.wickets} (${formatOvers(activeScore.legalBalls)} ov)`
       : match.status;
 
+  // Compute current partnership strictly from deliveries since the last wicket in active innings.
+  const activeInnBalls = ordered.filter((b) => b.inningsNumber === currentInnings);
+  let lastWicketIdx = -1;
+  for (let i = activeInnBalls.length - 1; i >= 0; i -= 1) {
+    if (activeInnBalls[i]!.isWicket) {
+      lastWicketIdx = i;
+      break;
+    }
+  }
+  const partnershipBalls = activeInnBalls.slice(lastWicketIdx + 1);
+  const partnership = {
+    runs: partnershipBalls.reduce((sum, b) => sum + b.totalRuns, 0),
+    balls: partnershipBalls.filter((b) => b.extraType !== "wide").length,
+  };
+
   return {
     id: match.id,
     isSampleData: true, // field kept for MatchDetail interface compatibility
@@ -311,7 +326,7 @@ export function buildMatchDetailFromApi(
     },
     currentInnings,
     target: match.target ?? undefined,
-    partnership: { runs: 0, balls: 0 },
+    partnership,
     latestSeq: latestBall?.seq ?? 0,
     innings: inn2 ? [inn1, inn2] : [inn1],
     currentOverBalls,

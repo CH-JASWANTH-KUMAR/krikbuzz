@@ -6,7 +6,8 @@ export function PlayerSummary({ match }: { match: MatchDetail }) {
   const activeInnings = match.innings.find((i) => i.number === match.currentInnings);
   if (!activeInnings) return null;
 
-  const activeBatters = activeInnings.batting.filter((b) => !b.isOut);
+  // Cricket invariant: CURRENT BATTERS may show at most 2 active batters at the crease.
+  const activeBatters = activeInnings.batting.filter((b) => !b.isOut).slice(-2);
   const currentBowler =
     activeInnings.bowling.find((b) => b.isCurrent) ?? activeInnings.bowling[0];
 

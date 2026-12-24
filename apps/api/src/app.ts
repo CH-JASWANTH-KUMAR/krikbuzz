@@ -83,14 +83,14 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     const realtime = deps.eventBus
       ? deps.eventBus.getStatus()
       : {
-          mode: "local" as const,
-          redisConfigured: false,
-          connected: true,
-          publisherStatus: "not_configured" as const,
-          subscriberStatus: "not_configured" as const,
-          lastConnectedAt: null,
-          instanceId: "standalone",
-        };
+        mode: "local" as const,
+        redisConfigured: false,
+        connected: true,
+        publisherStatus: "not_configured" as const,
+        subscriberStatus: "not_configured" as const,
+        lastConnectedAt: null,
+        instanceId: "standalone",
+      };
     const isReady = realtime.connected || !env.REDIS_REQUIRED;
     res.status(isReady ? 200 : 503).json({
       ready: isReady,
@@ -652,22 +652,22 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
 
     const detailed = ai.answerMatchQuestionDetailed
       ? await ai.answerMatchQuestionDetailed(parsed.data.question, balls, match.currentInnings, {
+        target: match.target,
+        cycleNumber: activeCycle,
+        matchContext,
+      })
+      : {
+        answer: await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings, {
           target: match.target,
           cycleNumber: activeCycle,
           matchContext,
-        })
-      : {
-          answer: await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings, {
-            target: match.target,
-            cycleNumber: activeCycle,
-            matchContext,
-          }),
-          source: "deterministic_fallback" as const,
-          grounded: true,
-          contextVersion:
-            matchContext.source === "provider_live" ? "provider_aggregate_v1" : "simulator_bbb_v1",
-          answeredAt: new Date().toISOString(),
-        };
+        }),
+        source: "deterministic_fallback" as const,
+        grounded: true,
+        contextVersion:
+          matchContext.source === "provider_live" ? "provider_aggregate_v1" : "simulator_bbb_v1",
+        answeredAt: new Date().toISOString(),
+      };
 
     logger.info(
       {

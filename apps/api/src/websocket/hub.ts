@@ -361,6 +361,7 @@ export class MatchWebSocketHub {
       WS_EVENTS.PREDICTION_LOCK,
       WS_EVENTS.LEADERBOARD,
       "match.state",
+      "match.snapshot",
     ]);
 
     if (this.eventBus && distributedTypes.has(eventType)) {

@@ -58,8 +58,7 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
   return (
     <article
       className={cn(
-        "flex h-full min-w-0 flex-col justify-between rounded-xl border bg-card p-4 transition-colors hover:bg-surface-raised/60",
-        isLive ? "border-l-4 border-border border-l-primary" : "border-border",
+        "flex h-full min-w-0 flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:border-border/80 hover:bg-surface-raised/60",
       )}
     >
       <div>

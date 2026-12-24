@@ -7,7 +7,42 @@ import type {
   InningsSummary,
   MatchDetail,
 } from "@/lib/mocks/types";
-import type { ApiBallRecord, ApiMatchRecord } from "./types";
+import type { ApiBallRecord, ApiMatchRecord, ApiProviderScoreLine } from "./types";
+
+/**
+ * Converts cricket overs notation (e.g. 11.5 = 11 overs, 5 balls) to exact legal balls.
+ * Never treats overs as decimal arithmetic.
+ */
+export function cricketOversToLegalBalls(overs: number): number {
+  if (!Number.isFinite(overs) || overs <= 0) return 0;
+  const wholeOvers = Math.floor(overs);
+  const rawBalls = Math.round((overs - wholeOvers) * 10);
+  const legalInOver = Math.min(Math.max(rawBalls, 0), 5);
+  return wholeOvers * 6 + legalInOver;
+}
+
+function resolveTeamForInnings(
+  match: ApiMatchRecord,
+  score: ApiProviderScoreLine,
+  fallbackIndex: number,
+): { name: string; code: string } {
+  const label = score.inningsLabel.toLowerCase();
+  const a = match.teamAName.toLowerCase();
+  const b = match.teamBName.toLowerCase();
+  const matchesA = label.includes(a);
+  const matchesB = label.includes(b);
+  if (matchesA && !matchesB) return { name: match.teamAName, code: match.teamACode };
+  if (matchesB && !matchesA) return { name: match.teamBName, code: match.teamBCode };
+  return fallbackIndex === 0
+    ? { name: match.teamAName, code: match.teamACode }
+    : { name: match.teamBName, code: match.teamBCode };
+}
+
+function normalizeMatchFormat(raw?: string): MatchDetail["format"] {
+  const v = (raw ?? "T20").toUpperCase();
+  if (v === "ODI" || v === "TEST" || v === "T20") return v;
+  return "T20";
+}
 
 function mapEventType(ball: ApiBallRecord): { eventType: BallEventType; label: string } {
   if (ball.isWicket) return { eventType: "wicket", label: "W" };
@@ -147,6 +182,84 @@ export function buildMatchDetailFromApi(
   match: ApiMatchRecord,
   apiBalls: ApiBallRecord[],
 ): MatchDetail {
+  const isProvider = match.source === "provider_live";
+
+  // Explicit source-aware path: provider_live matches use persisted provider scores_json,
+  // NEVER deriving scores from the empty simulator `balls` table.
+  if (isProvider) {
+    const providerScores = match.scores ?? [];
+    const providerInnings: InningsSummary[] = providerScores.map((s, idx) => {
+      const team = resolveTeamForInnings(match, s, idx);
+      return {
+        number: idx === 1 ? 2 : 1,
+        teamCode: team.code,
+        teamName: team.name,
+        runs: s.runs,
+        wickets: s.wickets,
+        legalBalls: cricketOversToLegalBalls(s.overs),
+        extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
+        batting: [],
+        bowling: [],
+        fallOfWickets: [],
+      };
+    });
+
+    const fallbackInnings: InningsSummary[] = [
+      {
+        number: 1,
+        teamCode: match.teamACode,
+        teamName: match.teamAName,
+        runs: 0,
+        wickets: 0,
+        legalBalls: 0,
+        extras: { wides: 0, noBalls: 0, byes: 0, legByes: 0 },
+        batting: [],
+        bowling: [],
+        fallOfWickets: [],
+      },
+    ];
+
+    const finalInnings = providerInnings.length > 0 ? providerInnings : fallbackInnings;
+    const latestInnings = finalInnings[finalInnings.length - 1]!;
+    const currentInnings: 1 | 2 = finalInnings.length >= 2 ? 2 : 1;
+    const statusNote =
+      match.statusText ||
+      (providerScores.length > 0
+        ? `${latestInnings.teamName} · ${latestInnings.runs}/${latestInnings.wickets} (${formatOvers(latestInnings.legalBalls)} ov)`
+        : "Score unavailable from provider feed");
+
+    return {
+      id: match.id,
+      isSampleData: false,
+      series: match.series,
+      venue: match.venue,
+      format: normalizeMatchFormat(match.format),
+      status: match.status,
+      scheduledAt: match.scheduledAt ?? match.lastSyncedAt ?? new Date().toISOString(),
+      tossSummary: match.tossSummary || match.statusText || "Toss details unavailable",
+      statusNote,
+      teamA: {
+        id: match.teamACode.toLowerCase(),
+        name: match.teamAName,
+        shortCode: match.teamACode,
+        accentTone: "subtle",
+      },
+      teamB: {
+        id: match.teamBCode.toLowerCase(),
+        name: match.teamBName,
+        shortCode: match.teamBCode,
+        accentTone: "primary",
+      },
+      currentInnings,
+      target: match.target ?? undefined,
+      partnership: { runs: 0, balls: 0 },
+      latestSeq: 0,
+      innings: finalInnings,
+      currentOverBalls: [],
+      recentBalls: [],
+    };
+  }
+
   const ordered = [...apiBalls].sort((a, b) => a.seq - b.seq);
   const currentInnings: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
   const inn1 = buildInningsSummary(match, 1, ordered);

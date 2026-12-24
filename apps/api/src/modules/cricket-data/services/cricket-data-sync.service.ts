@@ -37,7 +37,7 @@ export class CricketDataSyncService {
 
       if (this.hub && (match.status === "live" || match.status === "innings_break")) {
         this.hub.broadcastJson(match.internalId, {
-          type: "match.state",
+          type: "match.snapshot",
           matchId: match.internalId,
           source: "provider_live",
           status: match.status,

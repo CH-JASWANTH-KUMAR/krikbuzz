@@ -12,6 +12,7 @@ export const DISTRIBUTED_EVENT_TYPES = [
   WS_EVENTS.PREDICTION_LOCK,
   WS_EVENTS.LEADERBOARD,
   "match.state",
+  "match.snapshot",
 ] as const;
 
 export type DistributedEventType = (typeof DISTRIBUTED_EVENT_TYPES)[number];

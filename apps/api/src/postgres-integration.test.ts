@@ -3,8 +3,24 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DuplicateError, NotFoundError } from "./repositories/memory.js";
 import { DrizzleRepository } from "./repositories/postgres.js";
 
-const TEST_DB_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL;
-const describeWithDb = TEST_DB_URL ? describe : describe.skip;
+const TEST_DB_URL = process.env.TEST_DATABASE_URL;
+const DEV_DB_URL = process.env.DATABASE_URL;
+
+function isSameDatabaseTarget(a?: string, b?: string): boolean {
+  if (!a || !b) return false;
+  try {
+    const ua = new URL(a);
+    const ub = new URL(b);
+    return ua.hostname === ub.hostname && ua.port === ub.port && ua.pathname === ub.pathname;
+  } catch {
+    return a === b;
+  }
+}
+
+const safeToRunDestructive =
+  Boolean(TEST_DB_URL) &&
+  (process.env.ALLOW_DESTRUCTIVE_TEST_DB === "true" || !isSameDatabaseTarget(TEST_DB_URL, DEV_DB_URL));
+const describeWithDb = safeToRunDestructive ? describe : describe.skip;
 
 describeWithDb("DrizzleRepository PostgreSQL persistence", () => {
   let repo: DrizzleRepository;

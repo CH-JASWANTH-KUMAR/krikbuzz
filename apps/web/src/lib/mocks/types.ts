@@ -66,10 +66,10 @@ export interface BallRecord {
 
 export interface MatchDetail {
   id: string;
-  isSampleData: true;
+  isSampleData: boolean;
   series: string;
   venue: string;
-  format: "T20";
+  format: "T20" | "ODI" | "TEST";
   status: MatchStatus;
   scheduledAt: string;
   tossSummary: string;

@@ -52,6 +52,18 @@ export class InMemoryRepository implements KrikbuzzRepository {
     return Promise.resolve(this.usersByEmail.get(email.toLowerCase()) ?? null);
   }
 
+  findUserById(userId: string): Promise<UserRecord | null> {
+    return Promise.resolve(this.users.get(userId) ?? null);
+  }
+
+  deleteUserById(userId: string): boolean {
+    const existing = this.users.get(userId);
+    if (!existing) return false;
+    this.users.delete(userId);
+    this.usersByEmail.delete(existing.email);
+    return true;
+  }
+
   createUser(input: {
     email: string;
     passwordHash: string;

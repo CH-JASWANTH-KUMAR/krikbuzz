@@ -38,7 +38,7 @@ export function FanZoneChat({
   isRealMode?: boolean;
   compact?: boolean;
 }) {
-  const { isAuthenticated, token } = useAuth();
+  const { isAuthenticated, token, logout } = useAuth();
   const sendMutation = useSendChat(matchId ?? "", token);
 
   const [localMessages, setLocalMessages] = React.useState<ChatMessageItem[]>([]);
@@ -166,9 +166,13 @@ export function FanZoneChat({
               "Moderation service is unavailable. Your message could not be checked.",
           });
         } else if (err.status === 401) {
+          logout();
           setFeedback({
             tone: "auth",
-            text: "Your session expired. Please sign in again to send messages.",
+            text:
+              err.code === "AUTH_SESSION_INVALID"
+                ? "Your session is no longer valid. Please sign in again to send your draft."
+                : "Your session expired. Please sign in again to send messages.",
           });
         } else {
           setFeedback({

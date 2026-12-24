@@ -473,6 +473,18 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       return;
     }
     const userId = req.user!.sub;
+    const currentUser = await repo.findUserById(userId);
+    if (!currentUser) {
+      logger.warn({ matchId, userId }, "Rejected chat from stale JWT referencing missing user");
+      res.status(401).json({
+        error: {
+          code: "AUTH_SESSION_INVALID",
+          message: "Your session is no longer valid. Please sign in again.",
+        },
+      });
+      return;
+    }
+
     if (!chatLimiter.allow(userId)) {
       res.status(429).json({
         error: {

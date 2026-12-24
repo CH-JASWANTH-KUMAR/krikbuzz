@@ -126,6 +126,11 @@ export class DrizzleRepository implements KrikbuzzRepository {
     return row ?? null;
   }
 
+  async findUserById(userId: string): Promise<UserRecord | null> {
+    const [row] = await this.db.select().from(users).where(eq(users.id, userId)).limit(1);
+    return row ?? null;
+  }
+
   async createUser(input: {
     email: string;
     passwordHash: string;

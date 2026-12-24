@@ -92,6 +92,7 @@ export interface ChatRecord {
 export interface KrikbuzzRepository {
   // Users
   findUserByEmail(email: string): Promise<UserRecord | null>;
+  findUserById(userId: string): Promise<UserRecord | null>;
   createUser(input: { email: string; passwordHash: string; name: string; role: UserRole }): Promise<UserRecord>;
 
   // Matches & balls

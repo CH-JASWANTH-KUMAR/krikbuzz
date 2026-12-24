@@ -242,6 +242,20 @@ export class CricketDataService {
     }
   }
 
+  /**
+   * Read-only cache lookup used by Ask Match so questions never trigger a 10-hit provider fetch.
+   */
+  getCachedScorecard(externalMatchId: string): NormalizedMatchScorecard | null {
+    const fresh = this.cache.getFresh<NormalizedMatchScorecard | null>(
+      `scorecard:${externalMatchId}`,
+    );
+    if (fresh) return fresh.value;
+    const stale = this.cache.getStale<NormalizedMatchScorecard | null>(
+      `scorecard:${externalMatchId}`,
+    );
+    return stale ? stale.value : null;
+  }
+
   async getMatchScorecard(externalMatchId: string): Promise<ProviderResult<NormalizedMatchScorecard | null>> {
     // Verified live: /match_scorecard consumes 10 hits on the CricAPI v1 free tier.
     return this.fetchWithCacheAndQuota(

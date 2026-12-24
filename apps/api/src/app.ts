@@ -627,6 +627,10 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     }
     const balls = await repo.getBallsSince(matchId, 0);
     const activeCycle = match.cycleNumber ?? 1;
+    const cachedScorecard =
+      (match.source ?? "simulated") === "provider_live" && match.externalMatchId
+        ? deps.cricketData?.getCachedScorecard(match.externalMatchId) ?? null
+        : null;
     const matchContext = {
       matchId: match.id,
       source: match.source ?? "simulated",
@@ -642,6 +646,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       cycleNumber: activeCycle,
       currentInnings: match.currentInnings,
       scores: match.scores ?? [],
+      scorecard: cachedScorecard,
       lastSyncedAt: match.lastSyncedAt ? match.lastSyncedAt.toISOString() : null,
     };
 

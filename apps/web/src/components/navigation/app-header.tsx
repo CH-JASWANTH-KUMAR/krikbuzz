@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogIn, LogOut, Radio, ShieldCheck, UserCircle2 } from "lucide-react";
+import { AppIcon, CricketIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,12 +19,12 @@ import { ConnectionIndicator } from "./connection-indicator";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Home", match: (p: string) => p === "/" },
-  { href: "/matches", label: "Matches", match: (p: string) => p === "/matches" },
+  { href: "/", label: "Home", icon: "app:home", match: (p: string) => p === "/" },
+  { href: "/matches", label: "Matches", icon: "cricket:trophy", match: (p: string) => p === "/matches" },
   {
     href: "/matches/demo",
     label: "Demo Centre",
-    icon: Radio,
+    icon: "cricket:live_match",
     match: (p: string) => p.startsWith("/matches/demo"),
   },
 ] as const;
@@ -55,7 +55,6 @@ export function AppHeader() {
           <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
             {NAV_ITEMS.map((item) => {
               const active = item.match(pathname);
-              const Icon = "icon" in item ? item.icon : null;
               return (
                 <Link
                   key={item.href}
@@ -65,10 +64,25 @@ export function AppHeader() {
                     active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {Icon && (
-                    <Icon
-                      className={cn("size-3.5", active ? "text-accent" : "text-muted-foreground")}
-                      aria-hidden="true"
+                  {item.icon === "app:home" && (
+                    <AppIcon
+                      name="home"
+                      size={16}
+                      className={active ? "text-accent" : "text-muted-foreground"}
+                    />
+                  )}
+                  {item.icon === "cricket:trophy" && (
+                    <CricketIcon
+                      name="trophy"
+                      size={16}
+                      className={active ? "text-accent" : "text-muted-foreground"}
+                    />
+                  )}
+                  {item.icon === "cricket:live_match" && (
+                    <CricketIcon
+                      name="live_match"
+                      size={16}
+                      className={active ? "text-accent" : "text-muted-foreground"}
                     />
                   )}
                   <span>{item.label}</span>
@@ -121,7 +135,7 @@ export function AppHeader() {
                 className="size-9 rounded-full text-foreground"
                 aria-label="Account menu"
               >
-                <UserCircle2 className="size-5" aria-hidden="true" />
+                <AppIcon name="user" size={20} />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -134,20 +148,20 @@ export function AppHeader() {
               <DropdownMenuSeparator className="bg-border" />
               {isAuthenticated ? (
                 <DropdownMenuItem onClick={logout} className="cursor-pointer">
-                  <LogOut className="size-4" aria-hidden="true" />
+                  <AppIcon name="logout" size={16} />
                   Sign out
                 </DropdownMenuItem>
               ) : (
                 <>
                   <DropdownMenuItem asChild>
                     <Link href="/login" className="cursor-pointer">
-                      <LogIn className="size-4" aria-hidden="true" />
+                      <AppIcon name="login" size={16} />
                       Sign in
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
                     <Link href="/signup" className="cursor-pointer">
-                      <UserCircle2 className="size-4" aria-hidden="true" />
+                      <AppIcon name="user" size={16} />
                       Create account
                     </Link>
                   </DropdownMenuItem>
@@ -156,7 +170,7 @@ export function AppHeader() {
               <DropdownMenuSeparator className="bg-border" />
               <DropdownMenuItem asChild>
                 <Link href="/admin" className="cursor-pointer text-muted-foreground">
-                  <ShieldCheck className="size-4" aria-hidden="true" />
+                  <AppIcon name="shield_check" size={16} />
                   Admin controls
                 </Link>
               </DropdownMenuItem>

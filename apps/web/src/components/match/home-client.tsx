@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Calendar, Clock, MapPin, Radio, Search, ShieldCheck } from "lucide-react";
+import { AppIcon, CricketIcon } from "@/components/icons";
 import { MatchCard } from "@/components/match/match-card";
 import { EmptyState, ErrorState, HeroSkeleton } from "@/components/states/view-states";
 import { Badge } from "@/components/ui/badge";
@@ -137,12 +137,12 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
 
         <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1 truncate">
-            <MapPin className="size-3 shrink-0" aria-hidden="true" />
+            <AppIcon name="map_pin" size={12} />
             {match.venue}
           </span>
           {match.scheduledAt && isUpcoming && (
             <span className="inline-flex items-center gap-1 tabular-stats">
-              <Calendar className="size-3 shrink-0" aria-hidden="true" />
+              <AppIcon name="calendar" size={12} />
               {match.scheduledAt.slice(0, 10)}
             </span>
           )}
@@ -152,16 +152,18 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
         <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium">
           {match.capabilities?.hasScorecard && (
-            <span className="rounded bg-surface-raised px-1.5 py-0.5 text-secondary-foreground">
+            <span className="inline-flex items-center gap-1 rounded bg-surface-raised px-1.5 py-0.5 text-secondary-foreground">
+              <CricketIcon name="scoreboard" size={11} />
               Scorecard
             </span>
           )}
-          <span className="rounded bg-surface-raised px-1.5 py-0.5 text-muted-foreground">
+          <span className="inline-flex items-center gap-1 rounded bg-surface-raised px-1.5 py-0.5 text-muted-foreground">
+            <CricketIcon name="ball" size={11} />
             {match.capabilities?.hasBallByBall ? "BBB Live" : "No BBB"}
           </span>
           {syncLabel && (
             <span className="inline-flex items-center gap-1 text-muted-foreground tabular-stats">
-              <Clock className="size-2.5" aria-hidden="true" />
+              <AppIcon name="clock" size={11} />
               {syncLabel}
             </span>
           )}
@@ -172,7 +174,7 @@ function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
           className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline focus-visible:ring-2 focus-visible:ring-ring"
         >
           Match Centre
-          <ArrowRight className="size-3" aria-hidden="true" />
+          <AppIcon name="arrow_right" size={12} />
         </Link>
       </div>
     </article>
@@ -310,7 +312,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
                 Live Cricket
               </h1>
               <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <ShieldCheck className="size-3.5 text-accent" aria-hidden="true" />
+                <AppIcon name="shield_check" size={14} className="text-accent" />
                 Verified provider data
               </span>
             </div>
@@ -321,7 +323,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
             <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-xs font-semibold text-accent">
-                  <Radio className="size-3.5" aria-hidden="true" />
+                  <CricketIcon name="live_match" size={14} />
                   CricketData.org live feed
                 </div>
                 <h1
@@ -345,7 +347,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
                 >
                   <Link href="/matches/demo">
                     Open Challenge Demo Centre
-                    <ArrowRight className="size-3.5" aria-hidden="true" />
+                    <AppIcon name="arrow_right" size={14} />
                   </Link>
                 </Button>
               </div>
@@ -358,9 +360,10 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
       <section id="fixtures" aria-label="Discover cricket matches" className="min-w-0 space-y-4">
         <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative flex-1 sm:max-w-sm">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
+            <AppIcon
+              name="search"
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               value={search}

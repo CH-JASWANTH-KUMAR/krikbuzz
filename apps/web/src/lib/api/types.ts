@@ -45,6 +45,7 @@ export interface ApiMatchRecord {
   teamBCode: string;
   tossSummary: string;
   currentInnings: number;
+  cycleNumber?: number;
   nextSeq: number;
   target: number | null;
   oversPerInnings: number;
@@ -57,6 +58,7 @@ export interface ApiBallRecord {
   id: string;
   matchId: string;
   seq: number;
+  cycleNumber?: number;
   inningsNumber: number;
   overNumber: number;
   legalBallInOver: number;

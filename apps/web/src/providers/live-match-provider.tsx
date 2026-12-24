@@ -43,6 +43,7 @@ function incomingToApiBall(ev: IncomingBallEvent): ApiBallRecord {
     id: `ws-${ev.matchId}-${ev.seq}`,
     matchId: ev.matchId,
     seq: ev.seq,
+    cycleNumber: ev.cycleNumber ?? 1,
     inningsNumber: ev.innings,
     overNumber: ev.over,
     legalBallInOver: ev.ballInOver,
@@ -139,6 +140,19 @@ export function LiveMatchProvider({
       if (prev.some((b) => b.seq === ev.seq)) return prev;
       return [...prev, incomingToApiBall(ev)].sort((a, b) => a.seq - b.seq);
     });
+    // Advance active cycle & current innings seamlessly on live rollover without page refresh.
+    setApiMatch((prev) => {
+      if (!prev) return prev;
+      const incomingCycle = ev.cycleNumber ?? prev.cycleNumber ?? 1;
+      if (incomingCycle > (prev.cycleNumber ?? 1)) {
+        setLockedOvers(new Set());
+        return { ...prev, cycleNumber: incomingCycle, currentInnings: ev.innings, target: null };
+      }
+      if (ev.innings > prev.currentInnings) {
+        return { ...prev, currentInnings: ev.innings };
+      }
+      return prev;
+    });
   }, []);
 
   const handleCommentary = React.useCallback((ev: IncomingCommentaryEvent) => {
@@ -215,17 +229,24 @@ export function LiveMatchProvider({
     }
   }, [latestLoadedSeq, lastSeq, setGlobalLastSeq]);
 
+  // Scope context balls to active cycle so Commentary, Scorecard, and Predictions never mix cycles.
+  const activeCycleBalls = React.useMemo(() => {
+    if (!apiMatch) return balls;
+    const activeCycle = apiMatch.cycleNumber ?? 1;
+    return balls.filter((b) => (b.cycleNumber ?? 1) === activeCycle);
+  }, [apiMatch, balls]);
+
   const match = React.useMemo<MatchDetail | null>(() => {
     if (IS_DEMO_MODE) return getSampleMatchById(matchId) ?? null;
     if (!apiMatch) return null;
-    return buildMatchDetailFromApi(apiMatch, balls);
-  }, [matchId, apiMatch, balls]);
+    return buildMatchDetailFromApi(apiMatch, activeCycleBalls);
+  }, [matchId, apiMatch, activeCycleBalls]);
 
   const value = React.useMemo<LiveMatchContextValue>(
     () => ({
       matchId,
       match,
-      balls,
+      balls: activeCycleBalls,
       chatEvents,
       lockedOvers,
       liveLeaderboard,
@@ -238,7 +259,7 @@ export function LiveMatchProvider({
     [
       matchId,
       match,
-      balls,
+      activeCycleBalls,
       chatEvents,
       lockedOvers,
       liveLeaderboard,

@@ -17,6 +17,7 @@ export interface IncomingBallEvent {
   type: "ball";
   seq: number;
   matchId: string;
+  cycleNumber?: number;
   innings: number;
   over: number;
   ballInOver: number;

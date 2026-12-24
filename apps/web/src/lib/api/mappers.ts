@@ -260,7 +260,11 @@ export function buildMatchDetailFromApi(
     };
   }
 
-  const ordered = [...apiBalls].sort((a, b) => a.seq - b.seq);
+  // Filter strictly to the active match cycle so historical cycles retained in PostgreSQL
+  // for lossless replay NEVER leak into the active scoreboard, wickets, overs, or predictions.
+  const activeCycle = match.cycleNumber ?? 1;
+  const cycleBalls = apiBalls.filter((b) => (b.cycleNumber ?? 1) === activeCycle);
+  const ordered = [...cycleBalls].sort((a, b) => a.seq - b.seq);
   const currentInnings: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
   const inn1 = buildInningsSummary(match, 1, ordered);
   const inn2 =

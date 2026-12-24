@@ -17,6 +17,7 @@ import {
 import type { Env } from "./config/env.js";
 import { createErrorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import {
+  classifyGeminiError,
   UnavailableAiProvider,
   type AiProvider,
 } from "./modules/ai/provider.js";
@@ -499,13 +500,67 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     try {
       moderation = await ai.moderateMessage(parsed.data.text);
     } catch (err) {
-      logger.warn({ err, matchId }, "AI moderation unavailable");
-      res.status(503).json({
-        error: {
-          code: "MODERATION_UNAVAILABLE",
-          message: "Chat moderation service is not configured or temporarily unavailable.",
+      if (!ai.isConfigured()) {
+        logger.warn({ matchId, code: "MODERATION_NOT_CONFIGURED" }, "AI moderation not configured");
+        res.status(503).json({
+          error: {
+            code: "MODERATION_NOT_CONFIGURED",
+            message:
+              "Chat moderation is not configured on this server. Messages cannot be sent safely right now.",
+          },
+        });
+        return;
+      }
+
+      const classified = classifyGeminiError(err);
+      const codeMap: Record<string, { code: string; message: string }> = {
+        rate_limited: {
+          code: "MODERATION_RATE_LIMITED",
+          message:
+            "AI moderation quota is currently exceeded. Messages cannot be sent safely until quota resets.",
         },
-      });
+        auth_error: {
+          code: "MODERATION_AUTH_ERROR",
+          message: "AI moderation authentication failed on the server.",
+        },
+        model_not_found: {
+          code: "MODERATION_MODEL_UNAVAILABLE",
+          message: "Configured AI moderation model is currently unavailable.",
+        },
+        timeout: {
+          code: "MODERATION_TIMEOUT",
+          message: "AI moderation timed out. Please retry your message in a moment.",
+        },
+        upstream_unavailable: {
+          code: "MODERATION_UPSTREAM_UNAVAILABLE",
+          message: "AI moderation service is temporarily unavailable. Please retry shortly.",
+        },
+        invalid_request: {
+          code: "MODERATION_INVALID_REQUEST",
+          message: "AI moderation rejected the request configuration.",
+        },
+        empty_response: {
+          code: "MODERATION_INVALID_RESPONSE",
+          message: "AI moderation returned an invalid response. Please retry shortly.",
+        },
+      };
+      const mapped = codeMap[classified.category] ?? {
+        code: "MODERATION_UNAVAILABLE",
+        message: "Chat moderation service is temporarily unavailable. Messages cannot be sent safely right now.",
+      };
+
+      logger.warn(
+        {
+          matchId,
+          model: ai.getModel?.() ?? "unknown",
+          category: classified.category,
+          status: classified.status,
+          retryable: classified.retryable,
+          code: mapped.code,
+        },
+        "AI moderation unavailable",
+      );
+      res.status(503).json({ error: mapped });
       return;
     }
 

@@ -163,7 +163,7 @@ export function FanZoneChat({
             tone: "unavailable",
             text:
               err.message ||
-              "Moderation service is unavailable. Your message could not be checked.",
+              "Chat moderation is temporarily unavailable. Messages cannot be sent safely right now — your draft has been kept.",
           });
         } else if (err.status === 401) {
           logout();

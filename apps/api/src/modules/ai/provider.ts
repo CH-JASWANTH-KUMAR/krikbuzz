@@ -882,6 +882,10 @@ export class UnavailableAiProvider implements AiProvider {
     return false;
   }
 
+  getModel(): string {
+    return "unconfigured";
+  }
+
   moderateMessage(text: string): Promise<ModerationResult> {
     if (!this.allowDevModerationFallback) {
       return Promise.reject(new Error("AI moderation provider is not configured."));

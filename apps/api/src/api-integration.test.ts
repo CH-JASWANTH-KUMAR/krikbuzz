@@ -241,7 +241,7 @@ describe("API integration (auth, RBAC, predictions, leaderboard, chat, ask)", ()
       .set("Authorization", `Bearer ${token}`)
       .send({ text: "Hello match!" });
     expect(res.status).toBe(503);
-    expect((res.body as { error: { code: string } }).error.code).toBe("MODERATION_UNAVAILABLE");
+    expect((res.body as { error: { code: string } }).error.code).toBe("MODERATION_NOT_CONFIGURED");
   });
 
   it("grounds Ask the Match answers in stored deliveries and refuses unsupported facts", async () => {

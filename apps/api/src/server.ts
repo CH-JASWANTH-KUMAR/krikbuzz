@@ -42,7 +42,7 @@ async function bootstrap(): Promise<void> {
   }
 
   const ai = env.GEMINI_API_KEY
-    ? new GeminiAiProvider(env.GEMINI_API_KEY)
+    ? new GeminiAiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL)
     : new UnavailableAiProvider(env.ALLOW_DEV_MODERATION_FALLBACK);
 
   if (!env.GEMINI_API_KEY) {

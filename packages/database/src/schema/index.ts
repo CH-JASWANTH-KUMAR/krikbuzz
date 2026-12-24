@@ -66,6 +66,7 @@ export const matches = pgTable(
     teamBCode: text("team_b_code").notNull(),
     tossSummary: text("toss_summary").notNull(),
     currentInnings: integer("current_innings").notNull().default(1),
+    cycleNumber: integer("cycle_number").notNull().default(1),
     nextSeq: integer("next_seq").notNull().default(1),
     target: integer("target"),
     oversPerInnings: integer("overs_per_innings").notNull().default(20),
@@ -88,6 +89,7 @@ export const innings = pgTable(
     matchId: text("match_id")
       .notNull()
       .references(() => matches.id, { onDelete: "cascade" }),
+    cycleNumber: integer("cycle_number").notNull().default(1),
     inningsNumber: integer("innings_number").notNull(),
     battingTeamName: text("batting_team_name").notNull(),
     battingTeamCode: text("batting_team_code").notNull(),
@@ -104,7 +106,11 @@ export const innings = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    uniqueIndex("innings_match_number_unique_idx").on(table.matchId, table.inningsNumber),
+    uniqueIndex("innings_match_cycle_number_unique_idx").on(
+      table.matchId,
+      table.cycleNumber,
+      table.inningsNumber,
+    ),
   ],
 );
 
@@ -116,6 +122,7 @@ export const balls = pgTable(
       .notNull()
       .references(() => matches.id, { onDelete: "cascade" }),
     seq: integer("seq").notNull(),
+    cycleNumber: integer("cycle_number").notNull().default(1),
     inningsNumber: integer("innings_number").notNull(),
     overNumber: integer("over_number").notNull(),
     legalBallInOver: integer("legal_ball_in_over").notNull(),
@@ -136,6 +143,12 @@ export const balls = pgTable(
   (table) => [
     uniqueIndex("balls_match_seq_unique_idx").on(table.matchId, table.seq),
     index("balls_match_innings_over_idx").on(table.matchId, table.inningsNumber, table.overNumber),
+    index("balls_match_cycle_innings_over_idx").on(
+      table.matchId,
+      table.cycleNumber,
+      table.inningsNumber,
+      table.overNumber,
+    ),
   ],
 );
 
@@ -149,6 +162,7 @@ export const predictions = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    cycleNumber: integer("cycle_number").notNull().default(1),
     inningsNumber: integer("innings_number").notNull(),
     overNumber: integer("over_number").notNull(),
     bucket: predictionBucketEnum("bucket").notNull(),
@@ -160,14 +174,21 @@ export const predictions = pgTable(
     settledAt: timestamp("settled_at", { withTimezone: true }),
   },
   (table) => [
-    uniqueIndex("predictions_user_match_innings_over_unique_idx").on(
+    uniqueIndex("predictions_user_match_cycle_innings_over_unique_idx").on(
       table.userId,
       table.matchId,
+      table.cycleNumber,
       table.inningsNumber,
       table.overNumber,
     ),
     index("predictions_match_innings_over_idx").on(
       table.matchId,
+      table.inningsNumber,
+      table.overNumber,
+    ),
+    index("predictions_match_cycle_innings_over_idx").on(
+      table.matchId,
+      table.cycleNumber,
       table.inningsNumber,
       table.overNumber,
     ),
@@ -232,4 +253,27 @@ export const cricketApiQuota = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [uniqueIndex("cricket_quota_provider_date_unique_idx").on(table.provider, table.quotaDate)],
+);
+
+export const inningsSummaries = pgTable(
+  "innings_summaries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    matchId: text("match_id")
+      .notNull()
+      .references(() => matches.id, { onDelete: "cascade" }),
+    cycleNumber: integer("cycle_number").notNull().default(1),
+    inningsNumber: integer("innings_number").notNull(),
+    summary: text("summary").notNull(),
+    highlightsJson: jsonb("highlights_json").notNull(),
+    source: text("source").notNull().default("gemini"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("innings_summaries_match_cycle_innings_unique_idx").on(
+      table.matchId,
+      table.cycleNumber,
+      table.inningsNumber,
+    ),
+  ],
 );

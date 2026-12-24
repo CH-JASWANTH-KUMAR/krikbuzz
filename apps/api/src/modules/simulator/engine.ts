@@ -1,5 +1,9 @@
 import { randomUUID } from "node:crypto";
-import type { AiProvider } from "../ai/provider.js";
+import {
+  buildDeterministicInningsSummary,
+  deriveInningsSummaryFacts,
+  type AiProvider,
+} from "../ai/provider.js";
 import {
   deriveInningsScore,
   isInningsComplete,
@@ -12,6 +16,8 @@ import type { MatchWebSocketHub } from "../../websocket/hub.js";
 
 const DEMO_BATTERS = ["R. Menon", "S. Verma", "K. Rao", "H. Gill", "A. Kapoor", "N. Fernando"];
 const DEMO_BOWLERS = ["T. Iqbal", "M. Curran", "A. Reed", "V. Das"];
+const MAX_COMMENTARY_CONCURRENCY = 2;
+const MAX_COMMENTARY_RETRIES = 2;
 
 const OUTCOMES: Array<{
   runsBatter: number;
@@ -35,6 +41,10 @@ export class DemoMatchSimulator {
   private timer: NodeJS.Timeout | null = null;
   private tickCount = 0;
   private readonly holderId = randomUUID();
+  private readonly commentaryQueue: PersistedBall[] = [];
+  private readonly seenCommentaryKeys = new Set<string>();
+  private inFlightCommentary = 0;
+  private stopped = false;
 
   constructor(
     private readonly repo: KrikbuzzRepository,
@@ -42,10 +52,12 @@ export class DemoMatchSimulator {
     private readonly ai: AiProvider,
     private readonly logger: AppLogger,
     private readonly intervalMs = 3000,
+    private readonly options: { enableAsyncAi?: boolean } = {},
   ) {}
 
   start(matchId = "demo"): void {
     if (this.timer) return;
+    this.stopped = false;
     this.logger.info({ matchId, intervalMs: this.intervalMs }, "Starting demo match simulator");
     this.timer = setInterval(() => {
       void this.tickWithLock(matchId).catch((err: unknown) => {
@@ -71,6 +83,7 @@ export class DemoMatchSimulator {
   }
 
   stop(): void {
+    this.stopped = true;
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
@@ -82,10 +95,11 @@ export class DemoMatchSimulator {
   async emitSingleDelivery(matchId = "demo"): Promise<PersistedBall> {
     let match = await this.repo.ensureDemoMatch();
     const existingBalls = await this.repo.getBallsSince(matchId, 0);
-    const currentInningsNum: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
-    const currentScore = deriveInningsScore(existingBalls, currentInningsNum);
+    let activeCycle = match.cycleNumber ?? 1;
+    let currentInningsNum: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
+    let currentScore = deriveInningsScore(existingBalls, currentInningsNum, activeCycle);
 
-    const completion = isInningsComplete({
+    const preCompletion = isInningsComplete({
       inningsNumber: currentInningsNum,
       runs: currentScore.runs,
       wickets: currentScore.wickets,
@@ -94,8 +108,9 @@ export class DemoMatchSimulator {
       target: match.target,
     });
 
-    if (completion.complete) {
-      if (currentInningsNum === 1) {
+    // If a prior state already finished an innings/match (e.g. after restart), advance cleanly first.
+    if (preCompletion.complete || match.status === "completed") {
+      if (currentInningsNum === 1 && match.status !== "completed") {
         const target = currentScore.runs + 1;
         match = await this.repo.updateMatchState(matchId, {
           currentInnings: 2,
@@ -105,43 +120,41 @@ export class DemoMatchSimulator {
         this.hub.broadcastJson(matchId, {
           type: "match.state",
           matchId,
+          cycleNumber: activeCycle,
           status: "live",
           currentInnings: 2,
           target,
-          reason: completion.reason,
+          reason: preCompletion.reason,
         });
-        this.logger.info(
-          { matchId, target, reason: completion.reason },
-          "Innings 1 completed — transitioning to Innings 2",
-        );
+        currentInningsNum = 2;
+        currentScore = deriveInningsScore(existingBalls, 2, activeCycle);
       } else {
-        // Mark match completed when Innings 2 ends — never allow wickets > 10 or overs > limit.
-        match = await this.repo.updateMatchState(matchId, {
-          status: "completed",
-        });
+        // Complete previous cycle persistently and immediately roll into the next cycle
+        // while keeping `seq` strictly monotonic and retaining all historical rows.
+        match = await this.repo.advanceDemoCycle(matchId);
+        activeCycle = match.cycleNumber ?? activeCycle + 1;
+        currentInningsNum = 1;
+        currentScore = deriveInningsScore(existingBalls, 1, activeCycle);
         this.hub.broadcastJson(matchId, {
           type: "match.state",
           matchId,
-          status: "completed",
-          currentInnings: 2,
-          target: match.target,
-          reason: completion.reason,
+          cycleNumber: activeCycle,
+          status: "live",
+          currentInnings: 1,
+          target: null,
+          reason: "new_cycle_started",
         });
         this.logger.info(
-          { matchId, reason: completion.reason },
-          "Demo match completed cleanly — halting further deliveries",
+          { matchId, cycleNumber: activeCycle, nextSeq: match.nextSeq },
+          "Demo match cycle rolled over cleanly — history and monotonic seq preserved",
         );
-        const last = existingBalls[existingBalls.length - 1];
-        if (last) return last;
       }
     }
 
-    const activeInnings: 1 | 2 = match.currentInnings === 2 ? 2 : 1;
-    const activeScore = deriveInningsScore(existingBalls, activeInnings);
     const rawOutcome = OUTCOMES[this.tickCount % OUTCOMES.length]!;
     // Defensive guard: never emit a wicket if this innings is already at 10 wickets.
     const outcome =
-      rawOutcome.isWicket && activeScore.wickets >= 10
+      rawOutcome.isWicket && currentScore.wickets >= 10
         ? { runsBatter: 0, runsExtras: 0, extraType: "none" as const, isWicket: false }
         : rawOutcome;
 
@@ -149,8 +162,9 @@ export class DemoMatchSimulator {
     const bowler = DEMO_BOWLERS[Math.floor(this.tickCount / 6) % DEMO_BOWLERS.length]!;
     this.tickCount += 1;
 
+    const persistStart = Date.now();
     const { ball } = await this.repo.appendDelivery(matchId, {
-      inningsNumber: activeInnings,
+      inningsNumber: currentInningsNum,
       batterName: batter,
       bowlerName: bowler,
       runsBatter: outcome.runsBatter,
@@ -160,26 +174,98 @@ export class DemoMatchSimulator {
       wicketType: outcome.wicketType ?? null,
       dismissedBatter: outcome.isWicket ? batter : null,
     });
+    const ballCycle = ball.cycleNumber ?? activeCycle;
+
+    this.logger.info(
+      {
+        matchId,
+        cycleNumber: ballCycle,
+        seq: ball.seq,
+        innings: ball.inningsNumber,
+        over: ball.overNumber,
+        ballInOver: ball.legalBallInOver,
+        persistMs: Date.now() - persistStart,
+      },
+      "Ball persisted",
+    );
 
     // Lock predictions as soon as the first legal delivery of an over is persisted.
     if (ball.legalBallInOver === 1 && ball.isLegalDelivery) {
-      await this.repo.lockPredictionsForOver(matchId, ball.inningsNumber, ball.overNumber);
+      const locked = await this.repo.lockPredictionsForOver(
+        matchId,
+        ball.inningsNumber,
+        ball.overNumber,
+        ballCycle,
+      );
       this.hub.broadcastJson(matchId, {
         type: "prediction.lock",
         matchId,
+        cycleNumber: ballCycle,
         innings: ball.inningsNumber,
         over: ball.overNumber,
       });
+      this.logger.info(
+        { matchId, cycleNumber: ballCycle, innings: ball.inningsNumber, over: ball.overNumber, locked },
+        "Predictions locked",
+      );
     }
 
     // Broadcast immediately BEFORE async AI commentary so AI never blocks live feed.
+    const broadcastStart = Date.now();
     this.hub.broadcastBall(ball);
+    this.logger.info(
+      {
+        matchId,
+        cycleNumber: ballCycle,
+        seq: ball.seq,
+        clients: this.hub.getRoomClientCount(matchId),
+        broadcastMs: Date.now() - broadcastStart,
+      },
+      "Ball broadcast",
+    );
 
-    // Check if THIS delivery completed the innings (e.g. 10th wicket, final legal ball, or target chased).
     const postBalls = [...existingBalls, ball];
-    const postScore = deriveInningsScore(postBalls, activeInnings);
+    const postScore = deriveInningsScore(postBalls, currentInningsNum, ballCycle);
+
+    // If over completed (6th legal ball), settle predictions scoped to this cycle & broadcast leaderboard.
+    if (ball.isLegalDelivery && ball.legalBallInOver === 6) {
+      const overRuns = postBalls
+        .filter(
+          (b) =>
+            (b.cycleNumber ?? 1) === ballCycle &&
+            b.inningsNumber === ball.inningsNumber &&
+            b.overNumber === ball.overNumber,
+        )
+        .reduce((sum, b) => sum + b.totalRuns, 0);
+      const settled = await this.repo.settlePredictionsForOver(
+        matchId,
+        ball.inningsNumber,
+        ball.overNumber,
+        overRuns,
+        ballCycle,
+      );
+      const leaderboard = await this.repo.getLeaderboard(matchId);
+      this.hub.broadcastJson(matchId, {
+        type: "leaderboard",
+        matchId,
+        leaderboard,
+      });
+      this.logger.info(
+        {
+          matchId,
+          cycleNumber: ballCycle,
+          innings: ball.inningsNumber,
+          over: ball.overNumber,
+          overRuns,
+          settledCount: settled.length,
+        },
+        "Predictions settled",
+      );
+    }
+
+    // Check if THIS delivery completed the innings (10th wicket, overs limit, or target reached).
     const postCompletion = isInningsComplete({
-      inningsNumber: activeInnings,
+      inningsNumber: currentInningsNum,
       runs: postScore.runs,
       wickets: postScore.wickets,
       legalBalls: postScore.legalBalls,
@@ -188,7 +274,10 @@ export class DemoMatchSimulator {
     });
 
     if (postCompletion.complete) {
-      if (activeInnings === 1) {
+      // Trigger non-blocking G2 AI innings summary for the completed innings.
+      void this.persistInningsSummaryAsync(matchId, postBalls, ballCycle, currentInningsNum);
+
+      if (currentInningsNum === 1) {
         const target = postScore.runs + 1;
         await this.repo.updateMatchState(matchId, {
           currentInnings: 2,
@@ -198,61 +287,143 @@ export class DemoMatchSimulator {
         this.hub.broadcastJson(matchId, {
           type: "match.state",
           matchId,
+          cycleNumber: ballCycle,
           status: "live",
           currentInnings: 2,
           target,
           reason: postCompletion.reason,
         });
+        this.logger.info(
+          { matchId, cycleNumber: ballCycle, target, reason: postCompletion.reason },
+          "Innings 1 completed — transitioned to Innings 2",
+        );
       } else {
-        await this.repo.updateMatchState(matchId, { status: "completed" });
+        // Emit completed state for the finished cycle, then immediately start next persistent cycle.
         this.hub.broadcastJson(matchId, {
           type: "match.state",
           matchId,
+          cycleNumber: ballCycle,
           status: "completed",
           currentInnings: 2,
           target: match.target,
           reason: postCompletion.reason,
         });
+        const nextMatch = await this.repo.advanceDemoCycle(matchId);
+        const nextCycle = nextMatch.cycleNumber ?? ballCycle + 1;
+        this.hub.broadcastJson(matchId, {
+          type: "match.state",
+          matchId,
+          cycleNumber: nextCycle,
+          status: "live",
+          currentInnings: 1,
+          target: null,
+          reason: "new_cycle_started",
+        });
+        this.logger.info(
+          { matchId, completedCycle: ballCycle, nextCycle, reason: postCompletion.reason, nextSeq: nextMatch.nextSeq },
+          "Demo match cycle completed — started next persistent cycle",
+        );
       }
     }
 
-    // If over completed (6th legal ball), settle predictions & broadcast leaderboard.
-    if (ball.isLegalDelivery && ball.legalBallInOver === 6) {
-      const overRuns = postBalls
-        .filter((b) => b.inningsNumber === ball.inningsNumber && b.overNumber === ball.overNumber)
-        .reduce((sum, b) => sum + b.totalRuns, 0);
-      await this.repo.settlePredictionsForOver(
-        matchId,
-        ball.inningsNumber,
-        ball.overNumber,
-        overRuns,
-      );
-      const leaderboard = await this.repo.getLeaderboard(matchId);
-      this.hub.broadcastJson(matchId, {
-        type: "leaderboard",
-        matchId,
-        leaderboard,
-      });
+    // Non-blocking bounded-concurrency async AI commentary queue.
+    if (this.options.enableAsyncAi !== false) {
+      this.enqueueCommentary(ball);
     }
-
-    // Non-blocking async AI commentary generation.
-    void this.attachCommentaryAsync(ball);
 
     return ball;
   }
 
-  private async attachCommentaryAsync(ball: PersistedBall): Promise<void> {
-    try {
-      const line = await this.ai.generateBallCommentary(ball);
-      await this.repo.updateBallCommentary(ball.matchId, ball.seq, line);
-      this.hub.broadcastJson(ball.matchId, {
-        type: "commentary",
-        matchId: ball.matchId,
-        seq: ball.seq,
-        commentary: line,
+  private enqueueCommentary(ball: PersistedBall): void {
+    const key = `${ball.matchId}:${ball.seq}`;
+    if (this.seenCommentaryKeys.has(key)) return;
+    this.seenCommentaryKeys.add(key);
+    // Keep dedup set bounded to prevent unbounded memory growth.
+    if (this.seenCommentaryKeys.size > 2000) {
+      const first = this.seenCommentaryKeys.values().next().value;
+      if (first) this.seenCommentaryKeys.delete(first);
+    }
+    this.commentaryQueue.push(ball);
+    this.drainCommentaryQueue();
+  }
+
+  private drainCommentaryQueue(): void {
+    while (
+      !this.stopped &&
+      this.inFlightCommentary < MAX_COMMENTARY_CONCURRENCY &&
+      this.commentaryQueue.length > 0
+    ) {
+      const next = this.commentaryQueue.shift()!;
+      this.inFlightCommentary += 1;
+      void this.attachCommentaryWithRetry(next).finally(() => {
+        this.inFlightCommentary -= 1;
+        this.drainCommentaryQueue();
       });
+    }
+  }
+
+  private async attachCommentaryWithRetry(ball: PersistedBall): Promise<void> {
+    if (!this.ai.isConfigured()) {
+      await this.repo.updateBallCommentary(ball.matchId, ball.seq, "", "failed").catch(() => {});
+      return;
+    }
+
+    for (let attempt = 0; attempt <= MAX_COMMENTARY_RETRIES; attempt += 1) {
+      try {
+        const line = await this.ai.generateBallCommentary(ball);
+        await this.repo.updateBallCommentary(ball.matchId, ball.seq, line, "ready");
+        this.hub.broadcastJson(ball.matchId, {
+          type: "commentary",
+          matchId: ball.matchId,
+          seq: ball.seq,
+          cycleNumber: ball.cycleNumber ?? 1,
+          commentary: line,
+        });
+        this.logger.info(
+          { matchId: ball.matchId, seq: ball.seq, attempt },
+          "Commentary generated",
+        );
+        return;
+      } catch (err) {
+        if (attempt === MAX_COMMENTARY_RETRIES) {
+          await this.repo.updateBallCommentary(ball.matchId, ball.seq, "", "failed").catch(() => {});
+          this.logger.warn(
+            { err, matchId: ball.matchId, seq: ball.seq },
+            "Commentary generation failed after retries",
+          );
+          return;
+        }
+        const delayMs = 250 * 2 ** attempt;
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+  }
+
+  private async persistInningsSummaryAsync(
+    matchId: string,
+    allBalls: PersistedBall[],
+    cycleNumber: number,
+    inningsNumber: number,
+  ): Promise<void> {
+    try {
+      const facts = deriveInningsSummaryFacts(allBalls, cycleNumber, inningsNumber);
+      const output = this.ai.generateInningsSummary
+        ? await this.ai.generateInningsSummary(facts)
+        : buildDeterministicInningsSummary(facts);
+      await this.repo.saveInningsSummary({
+        matchId,
+        cycleNumber,
+        inningsNumber,
+        summary: output.summary,
+        highlights: output.highlights,
+        source: output.source,
+      });
+      this.logger.info(
+        { matchId, cycleNumber, inningsNumber, source: output.source },
+        "Innings summary persisted",
+      );
     } catch (err) {
-      this.logger.warn({ err, matchId: ball.matchId, seq: ball.seq }, "Async AI commentary failed");
+      this.logger.warn({ err, matchId, cycleNumber, inningsNumber }, "Innings summary failed");
     }
   }
 }

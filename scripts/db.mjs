@@ -182,7 +182,26 @@ function cmdMigrate() {
         { allowFail: true },
       );
       if (check.status === 0 && check.stdout.trim() === "t") {
-        console.log("Database schema is already initialized (skipping duplicate migrate).");
+        // Ensure incremental SQL migrations (0001, 0002) are applied idempotently.
+        for (const file of [
+          "0001_cricket_data_provider.sql",
+          "0002_demo_cycles_and_summaries.sql",
+        ]) {
+          const sqlPath = path.join(ROOT, "packages/database/src/migrations", file);
+          if (fs.existsSync(sqlPath)) {
+            const sqlContent = fs.readFileSync(sqlPath, "utf8");
+            const applyRes = spawnSync(
+              "docker",
+              ["exec", "-i", CONTAINER, "psql", "-U", "krikbuzz", "-d", "krikbuzz_test", "-v", "ON_ERROR_STOP=1"],
+              { input: sqlContent, encoding: "utf8" },
+            );
+            if (applyRes.status !== 0) {
+              console.error(`ERROR applying ${file}:`, applyRes.stderr || applyRes.stdout);
+              process.exit(1);
+            }
+          }
+        }
+        console.log("Database schema is up to date.");
         return;
       }
     }

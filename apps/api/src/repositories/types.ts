@@ -35,6 +35,7 @@ export interface MatchRecord {
   teamBCode: string;
   tossSummary: string;
   currentInnings: number;
+  cycleNumber?: number;
   nextSeq: number;
   target: number | null;
   oversPerInnings: number;
@@ -44,6 +45,7 @@ export interface PredictionRecord {
   id: string;
   matchId: string;
   userId: string;
+  cycleNumber?: number;
   inningsNumber: number;
   overNumber: number;
   bucket: PredictionBucket;
@@ -53,6 +55,17 @@ export interface PredictionRecord {
   pointsAwarded: number | null;
   createdAt: Date;
   settledAt: Date | null;
+}
+
+export interface InningsSummaryRecord {
+  id: string;
+  matchId: string;
+  cycleNumber: number;
+  inningsNumber: number;
+  summary: string;
+  highlights: string[];
+  source: string;
+  createdAt: Date;
 }
 
 export interface LeaderboardRow {
@@ -89,23 +102,42 @@ export interface KrikbuzzRepository {
   ): Promise<MatchRecord>;
   getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]>;
   appendDelivery(matchId: string, input: DeliveryInput): Promise<{ ball: PersistedBall; match: MatchRecord }>;
-  updateBallCommentary(matchId: string, seq: number, commentary: string): Promise<void>;
+  updateBallCommentary(matchId: string, seq: number, commentary: string, status?: "ready" | "failed"): Promise<void>;
+  advanceDemoCycle(matchId: string): Promise<MatchRecord>;
+
+  // Innings summaries (G2)
+  saveInningsSummary(input: {
+    matchId: string;
+    cycleNumber: number;
+    inningsNumber: number;
+    summary: string;
+    highlights: string[];
+    source: string;
+  }): Promise<InningsSummaryRecord>;
+  getInningsSummaries(matchId: string, cycleNumber?: number): Promise<InningsSummaryRecord[]>;
 
   // Predictions & leaderboard
   createPrediction(input: {
     matchId: string;
     userId: string;
+    cycleNumber?: number;
     inningsNumber: number;
     overNumber: number;
     bucket: PredictionBucket;
   }): Promise<PredictionRecord>;
-  getUserPredictions(matchId: string, userId: string): Promise<PredictionRecord[]>;
-  lockPredictionsForOver(matchId: string, inningsNumber: number, overNumber: number): Promise<number>;
+  getUserPredictions(matchId: string, userId: string, cycleNumber?: number): Promise<PredictionRecord[]>;
+  lockPredictionsForOver(
+    matchId: string,
+    inningsNumber: number,
+    overNumber: number,
+    cycleNumber?: number,
+  ): Promise<number>;
   settlePredictionsForOver(
     matchId: string,
     inningsNumber: number,
     overNumber: number,
     actualRuns: number,
+    cycleNumber?: number,
   ): Promise<PredictionRecord[]>;
   getLeaderboard(matchId: string): Promise<LeaderboardRow[]>;
 

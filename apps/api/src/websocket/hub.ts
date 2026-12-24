@@ -14,6 +14,7 @@ interface BallWireEvent {
   type: "ball";
   seq: number;
   matchId: string;
+  cycleNumber?: number;
   innings: number;
   over: number;
   ballInOver: number;
@@ -43,6 +44,7 @@ export function toBallWireEvent(ball: PersistedBall): BallWireEvent {
     type: WS_EVENTS.BALL,
     seq: ball.seq,
     matchId: ball.matchId,
+    cycleNumber: ball.cycleNumber ?? 1,
     innings: ball.inningsNumber,
     over: ball.overNumber,
     ballInOver: ball.legalBallInOver,
@@ -177,7 +179,7 @@ export class MatchWebSocketHub {
     }
   }
 
-  private sendEvent(client: ManagedClient, payload: unknown): void {
+  private sendRaw(client: ManagedClient, serialized: string): void {
     if (client.socket.readyState !== WebSocket.OPEN) return;
     if (client.socket.bufferedAmount > MAX_BUFFERED_AMOUNT_BYTES) {
       this.logger.warn({ matchId: client.matchId }, "Closing slow WebSocket consumer");
@@ -185,7 +187,11 @@ export class MatchWebSocketHub {
       this.removeClient(client);
       return;
     }
-    client.socket.send(JSON.stringify(payload));
+    client.socket.send(serialized);
+  }
+
+  private sendEvent(client: ManagedClient, payload: unknown): void {
+    this.sendRaw(client, JSON.stringify(payload));
   }
 
   private removeClient(client: ManagedClient): void {
@@ -214,6 +220,8 @@ export class MatchWebSocketHub {
     if (!room || room.size === 0) return;
 
     const wire = toBallWireEvent(ball);
+    // Serialize once for all LIVE subscribers to keep 50+ client fan-out fast.
+    const serialized = JSON.stringify(wire);
     for (const client of room) {
       if (client.state === "BUFFERING") {
         if (client.buffer.length >= MAX_BUFFER_EVENTS) {
@@ -226,7 +234,7 @@ export class MatchWebSocketHub {
       }
 
       if (wire.seq <= client.lastSentSeq) continue;
-      this.sendEvent(client, wire);
+      this.sendRaw(client, serialized);
       client.lastSentSeq = wire.seq;
     }
   }
@@ -234,9 +242,14 @@ export class MatchWebSocketHub {
   broadcastJson(matchId: string, payload: unknown): void {
     const room = this.rooms.get(matchId);
     if (!room || room.size === 0) return;
+    const serialized = JSON.stringify(payload);
     for (const client of room) {
-      this.sendEvent(client, payload);
+      this.sendRaw(client, serialized);
     }
+  }
+
+  getRoomClientCount(matchId: string): number {
+    return this.rooms.get(matchId)?.size ?? 0;
   }
 
   broadcastChat(chat: ChatRecord): void {

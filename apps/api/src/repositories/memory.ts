@@ -9,6 +9,7 @@ import {
 } from "../modules/matches/scoring.js";
 import type {
   ChatRecord,
+  InningsSummaryRecord,
   KrikbuzzRepository,
   LeaderboardRow,
   MatchRecord,
@@ -41,6 +42,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
   private readonly balls = new Map<string, PersistedBall[]>();
   private readonly predictions = new Map<string, PredictionRecord>();
   private readonly chats = new Map<string, ChatRecord[]>();
+  private readonly summaries = new Map<string, InningsSummaryRecord[]>();
 
   constructor() {
     void this.ensureDemoMatch();
@@ -98,6 +100,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
       teamBCode: "BLC",
       tossSummary: "Blue Chargers won the toss and opted to bowl",
       currentInnings: 1,
+      cycleNumber: 1,
       nextSeq: 1,
       target: null,
       oversPerInnings: 20,
@@ -133,8 +136,12 @@ export class InMemoryRepository implements KrikbuzzRepository {
     if (!match) return Promise.reject(new NotFoundError(`Match ${matchId} not found`));
 
     const list = this.balls.get(matchId) ?? [];
+    const activeCycle = match.cycleNumber ?? 1;
     const priorLegal = list.filter(
-      (b) => b.inningsNumber === input.inningsNumber && b.isLegalDelivery,
+      (b) =>
+        (b.cycleNumber ?? 1) === activeCycle &&
+        b.inningsNumber === input.inningsNumber &&
+        b.isLegalDelivery,
     ).length;
 
     const coords = computeNextBallCoordinates(priorLegal, input.extraType);
@@ -145,6 +152,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
       id: randomUUID(),
       matchId,
       seq,
+      cycleNumber: activeCycle,
       inningsNumber: input.inningsNumber,
       overNumber: coords.overNumber,
       legalBallInOver: coords.legalBallInOver,
@@ -168,19 +176,78 @@ export class InMemoryRepository implements KrikbuzzRepository {
     return Promise.resolve({ ball, match: { ...match } });
   }
 
-  updateBallCommentary(matchId: string, seq: number, commentary: string): Promise<void> {
+  updateBallCommentary(
+    matchId: string,
+    seq: number,
+    commentary: string,
+    status: "ready" | "failed" = "ready",
+  ): Promise<void> {
     const list = this.balls.get(matchId) ?? [];
     const ball = list.find((b) => b.seq === seq);
     if (ball && !ball.commentary) {
-      ball.commentary = commentary;
-      ball.commentaryStatus = "ready";
+      if (status === "failed") {
+        ball.commentaryStatus = "failed";
+      } else {
+        ball.commentary = commentary;
+        ball.commentaryStatus = "ready";
+      }
     }
     return Promise.resolve();
+  }
+
+  advanceDemoCycle(matchId: string): Promise<MatchRecord> {
+    const match = this.matches.get(matchId);
+    if (!match) return Promise.reject(new NotFoundError(`Match ${matchId} not found`));
+    match.cycleNumber = (match.cycleNumber ?? 1) + 1;
+    match.currentInnings = 1;
+    match.target = null;
+    match.status = "live";
+    return Promise.resolve({ ...match });
+  }
+
+  saveInningsSummary(input: {
+    matchId: string;
+    cycleNumber: number;
+    inningsNumber: number;
+    summary: string;
+    highlights: string[];
+    source: string;
+  }): Promise<InningsSummaryRecord> {
+    const list = this.summaries.get(input.matchId) ?? [];
+    const existingIdx = list.findIndex(
+      (s) => s.cycleNumber === input.cycleNumber && s.inningsNumber === input.inningsNumber,
+    );
+    const record: InningsSummaryRecord = {
+      id: existingIdx >= 0 ? list[existingIdx]!.id : randomUUID(),
+      matchId: input.matchId,
+      cycleNumber: input.cycleNumber,
+      inningsNumber: input.inningsNumber,
+      summary: input.summary,
+      highlights: input.highlights,
+      source: input.source,
+      createdAt: new Date(),
+    };
+    if (existingIdx >= 0) list[existingIdx] = record;
+    else list.push(record);
+    this.summaries.set(input.matchId, list);
+    return Promise.resolve(record);
+  }
+
+  getInningsSummaries(matchId: string, cycleNumber?: number): Promise<InningsSummaryRecord[]> {
+    const list = this.summaries.get(matchId) ?? [];
+    const filtered =
+      cycleNumber !== undefined ? list.filter((s) => s.cycleNumber === cycleNumber) : list;
+    return Promise.resolve(
+      filtered
+        .slice()
+        .sort((a, b) => a.cycleNumber - b.cycleNumber || a.inningsNumber - b.inningsNumber),
+    );
   }
 
   createPrediction(input: {
     matchId: string;
     userId: string;
+    cycleNumber?: number;
     inningsNumber: number;
     overNumber: number;
     bucket: "0-5" | "6-10" | "11+";
@@ -188,7 +255,8 @@ export class InMemoryRepository implements KrikbuzzRepository {
     if (!this.matches.has(input.matchId)) {
       return Promise.reject(new NotFoundError(`Match ${input.matchId} not found`));
     }
-    const key = `${input.userId}:${input.matchId}:${input.inningsNumber}:${input.overNumber}`;
+    const cycleNumber = input.cycleNumber ?? 1;
+    const key = `${input.userId}:${input.matchId}:${cycleNumber}:${input.inningsNumber}:${input.overNumber}`;
     if (this.predictions.has(key)) {
       return Promise.reject(new DuplicateError("Prediction already submitted for this over."));
     }
@@ -196,6 +264,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
       id: randomUUID(),
       matchId: input.matchId,
       userId: input.userId,
+      cycleNumber,
       inningsNumber: input.inningsNumber,
       overNumber: input.overNumber,
       bucket: input.bucket,
@@ -210,10 +279,24 @@ export class InMemoryRepository implements KrikbuzzRepository {
     return Promise.resolve(record);
   }
 
-  getUserPredictions(matchId: string, userId: string): Promise<PredictionRecord[]> {
+  getUserPredictions(
+    matchId: string,
+    userId: string,
+    cycleNumber?: number,
+  ): Promise<PredictionRecord[]> {
     const rows = [...this.predictions.values()]
-      .filter((p) => p.matchId === matchId && p.userId === userId)
-      .sort((a, b) => a.inningsNumber - b.inningsNumber || a.overNumber - b.overNumber);
+      .filter(
+        (p) =>
+          p.matchId === matchId &&
+          p.userId === userId &&
+          (cycleNumber === undefined || (p.cycleNumber ?? 1) === cycleNumber),
+      )
+      .sort(
+        (a, b) =>
+          (a.cycleNumber ?? 1) - (b.cycleNumber ?? 1) ||
+          a.inningsNumber - b.inningsNumber ||
+          a.overNumber - b.overNumber,
+      );
     return Promise.resolve(rows.map((r) => ({ ...r })));
   }
 
@@ -221,6 +304,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
     matchId: string,
     inningsNumber: number,
     overNumber: number,
+    cycleNumber?: number,
   ): Promise<number> {
     let locked = 0;
     for (const pred of this.predictions.values()) {
@@ -228,6 +312,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
         pred.matchId === matchId &&
         pred.inningsNumber === inningsNumber &&
         pred.overNumber === overNumber &&
+        (cycleNumber === undefined || (pred.cycleNumber ?? 1) === cycleNumber) &&
         pred.status === "pending"
       ) {
         pred.status = "locked";
@@ -242,6 +327,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
     inningsNumber: number,
     overNumber: number,
     actualRuns: number,
+    cycleNumber?: number,
   ): Promise<PredictionRecord[]> {
     const actualBucket = classifyRunBucket(actualRuns);
     const settled: PredictionRecord[] = [];
@@ -250,6 +336,7 @@ export class InMemoryRepository implements KrikbuzzRepository {
         pred.matchId === matchId &&
         pred.inningsNumber === inningsNumber &&
         pred.overNumber === overNumber &&
+        (cycleNumber === undefined || (pred.cycleNumber ?? 1) === cycleNumber) &&
         pred.status !== "settled"
       ) {
         pred.status = "settled";

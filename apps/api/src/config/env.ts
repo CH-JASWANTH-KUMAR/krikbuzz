@@ -22,6 +22,7 @@ const envSchema = z.object({
     .transform((v) => v === "true"),
   JWT_SECRET: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
+  GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   REDIS_URL: z.string().optional(),
   SIMULATOR_ENABLED: z
     .enum(["true", "false"])

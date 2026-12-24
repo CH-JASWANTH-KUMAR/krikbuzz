@@ -18,6 +18,7 @@ export interface PersistedBall {
   id: string;
   matchId: string;
   seq: number;
+  cycleNumber?: number;
   inningsNumber: number;
   overNumber: number;
   legalBallInOver: number;
@@ -100,6 +101,7 @@ export interface DerivedInningsScore {
 export function deriveInningsScore(
   inningsBalls: PersistedBall[],
   inningsNumber: number,
+  cycleNumber?: number,
 ): DerivedInningsScore {
   let runs = 0;
   let wickets = 0;
@@ -107,6 +109,7 @@ export function deriveInningsScore(
   const extras = { wides: 0, noBalls: 0, byes: 0, legByes: 0 };
 
   for (const ball of inningsBalls) {
+    if (cycleNumber !== undefined && (ball.cycleNumber ?? 1) !== cycleNumber) continue;
     if (ball.inningsNumber !== inningsNumber) continue;
     runs += ball.totalRuns;
     if (ball.isWicket) wickets += 1;
@@ -163,4 +166,74 @@ export function deriveTopScorer(allBalls: PersistedBall[]): { name: string; runs
     }
   }
   return top;
+}
+
+export interface InningsSummaryFacts {
+  cycleNumber: number;
+  inningsNumber: number;
+  runs: number;
+  wickets: number;
+  overs: string;
+  runRate: number;
+  topScorer: { name: string; runs: number; balls: number } | null;
+  bestBowler: { name: string; wickets: number; runsConceded: number } | null;
+  highestOver: { overNumber: number; runs: number; wickets: number } | null;
+  totalWicketsEvents: number;
+}
+
+export function deriveInningsSummaryFacts(
+  allBalls: PersistedBall[],
+  cycleNumber: number,
+  inningsNumber: number,
+): InningsSummaryFacts {
+  const filtered = allBalls.filter(
+    (b) => (b.cycleNumber ?? 1) === cycleNumber && b.inningsNumber === inningsNumber,
+  );
+  const score = deriveInningsScore(filtered, inningsNumber, cycleNumber);
+  const topScorer = deriveTopScorer(filtered);
+
+  const bowlerMap = new Map<string, { wickets: number; runsConceded: number }>();
+  const overMap = new Map<number, { runs: number; wickets: number }>();
+  for (const b of filtered) {
+    const bw = bowlerMap.get(b.bowlerName) ?? { wickets: 0, runsConceded: 0 };
+    if (b.isWicket) bw.wickets += 1;
+    if (b.extraType !== "bye" && b.extraType !== "leg_bye") bw.runsConceded += b.totalRuns;
+    bowlerMap.set(b.bowlerName, bw);
+
+    const ov = overMap.get(b.overNumber) ?? { runs: 0, wickets: 0 };
+    ov.runs += b.totalRuns;
+    if (b.isWicket) ov.wickets += 1;
+    overMap.set(b.overNumber, ov);
+  }
+
+  let bestBowler: InningsSummaryFacts["bestBowler"] = null;
+  for (const [name, stat] of bowlerMap.entries()) {
+    if (
+      !bestBowler ||
+      stat.wickets > bestBowler.wickets ||
+      (stat.wickets === bestBowler.wickets && stat.runsConceded < bestBowler.runsConceded)
+    ) {
+      bestBowler = { name, ...stat };
+    }
+  }
+
+  let highestOver: InningsSummaryFacts["highestOver"] = null;
+  for (const [overNumber, stat] of overMap.entries()) {
+    if (!highestOver || stat.runs > highestOver.runs) {
+      highestOver = { overNumber, ...stat };
+    }
+  }
+
+  return {
+    cycleNumber,
+    inningsNumber,
+    runs: score.runs,
+    wickets: score.wickets,
+    overs: score.overs,
+    runRate: score.runRate,
+    topScorer,
+    bestBowler,
+    highestOver,
+    totalWicketsEvents: score.wickets,
+  };
 }

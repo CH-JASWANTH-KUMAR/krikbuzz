@@ -175,7 +175,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     const enriched = await Promise.all(
       sliced.map(async (m) => {
         const balls = await repo.getBallsSince(m.id, 0);
-        const innScore = deriveInningsScore(balls, m.currentInnings);
+        const innScore = deriveInningsScore(balls, m.currentInnings, m.cycleNumber ?? 1);
         const isSimulated = (m.source ?? "simulated") === "simulated";
         return {
           ...m,
@@ -203,7 +203,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       return;
     }
     const balls = await repo.getBallsSince(match.id, 0);
-    const innScore = deriveInningsScore(balls, match.currentInnings);
+    const innScore = deriveInningsScore(balls, match.currentInnings, match.cycleNumber ?? 1);
     const isSimulated = (match.source ?? "simulated") === "simulated";
     res.json({
       match: {
@@ -316,8 +316,9 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
       return;
     }
-    const predictions = await repo.getUserPredictions(matchId, req.user!.sub);
-    res.json({ predictions });
+    const activeCycle = match.cycleNumber ?? 1;
+    const predictions = await repo.getUserPredictions(matchId, req.user!.sub, activeCycle);
+    res.json({ predictions, cycleNumber: activeCycle });
   });
 
   app.post("/api/matches/:id/predictions", requireAuth, async (req: AuthenticatedRequest, res) => {
@@ -334,9 +335,11 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       });
       return;
     }
+    const activeCycle = match.cycleNumber ?? 1;
     const balls = await repo.getBallsSince(matchId, 0);
     const currentOverStarted = balls.some(
       (b) =>
+        (b.cycleNumber ?? 1) === activeCycle &&
         b.inningsNumber === parsed.data.innings &&
         b.overNumber >= parsed.data.over,
     );
@@ -353,6 +356,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       const prediction = await repo.createPrediction({
         matchId,
         userId: req.user!.sub,
+        cycleNumber: activeCycle,
         inningsNumber: parsed.data.innings,
         overNumber: parsed.data.over,
         bucket: parsed.data.bucket,
@@ -474,8 +478,31 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       return;
     }
     const balls = await repo.getBallsSince(matchId, 0);
-    const answer = await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings);
+    const activeCycle = match.cycleNumber ?? 1;
+    const answer = await ai.answerMatchQuestion(parsed.data.question, balls, match.currentInnings, {
+      target: match.target,
+      cycleNumber: activeCycle,
+    });
+    logger.info(
+      { matchId, cycleNumber: activeCycle, refused: answer.startsWith("Insufficient stored") },
+      "Ask Match answered",
+    );
     res.json({ answer });
+  });
+
+  // 7b. G2 AI Innings Summaries
+  app.get("/api/matches/:id/summaries", async (req, res) => {
+    const matchId = String(req.params.id);
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const rawCycle = typeof req.query.cycle === "string" ? Number(req.query.cycle) : undefined;
+    const cycleFilter =
+      rawCycle !== undefined && Number.isInteger(rawCycle) && rawCycle > 0 ? rawCycle : undefined;
+    const summaries = await repo.getInningsSummaries(matchId, cycleFilter);
+    res.json({ summaries });
   });
 
   // 8. Admin simulate (strict server-side role enforcement)

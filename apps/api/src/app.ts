@@ -24,6 +24,7 @@ import {
   type AiProvider,
 } from "./modules/ai/provider.js";
 import type { AiQuotaManager } from "./modules/ai/quota-manager.js";
+import type { RedisAiQuotaStore } from "./modules/ai/redis-quota-store.js";
 import { signAccessToken } from "./modules/auth/jwt.js";
 import {
   createRequireAuth,
@@ -43,6 +44,7 @@ export interface AppDependencies {
   repo?: KrikbuzzRepository;
   ai?: AiProvider;
   aiQuota?: AiQuotaManager;
+  aiQuotaStore?: RedisAiQuotaStore;
   hub?: MatchWebSocketHub;
   eventBus?: RealtimeEventBus;
   cricketData?: CricketDataService;
@@ -314,10 +316,31 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
   });
 
   // 3c. Admin-only AI diagnostics & quota budget status (no secrets, no private content)
-  app.get("/api/admin/ai/status", requireAuth, requireRole("admin"), (_req, res) => {
+  app.get("/api/admin/ai/status", requireAuth, requireRole("admin"), async (_req, res) => {
+    if (deps.aiQuotaStore) {
+      try {
+        const snapshot = await deps.aiQuotaStore.getSnapshot();
+        res.json({
+          configured: ai.isConfigured(),
+          model: ai.getModel?.() ?? env.GEMINI_MODEL,
+          quotaMode: "redis",
+          quota: snapshot,
+        });
+        return;
+      } catch {
+        res.status(503).json({
+          error: {
+            code: "QUOTA_STORE_UNAVAILABLE",
+            message: "Shared Redis AI quota state is temporarily unavailable.",
+          },
+        });
+        return;
+      }
+    }
     res.json({
       configured: ai.isConfigured(),
       model: ai.getModel?.() ?? env.GEMINI_MODEL,
+      quotaMode: "local",
       quota: deps.aiQuota ? deps.aiQuota.getStatus() : null,
     });
   });
@@ -515,7 +538,24 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
 
     let moderation;
     try {
-      if (deps.aiQuota) {
+      if (deps.aiQuotaStore) {
+        const reservation = await deps.aiQuotaStore.tryReserve("moderation");
+        if (!reservation.allowed) {
+          res.status(503).json({
+            error: {
+              code:
+                reservation.reason === "redis_unavailable"
+                  ? "QUOTA_STORE_UNAVAILABLE"
+                  : "MODERATION_RATE_LIMITED",
+              message:
+                reservation.reason === "redis_unavailable"
+                  ? "Shared AI quota service is unavailable. Messages cannot be sent safely right now."
+                  : "AI moderation quota is currently paused by shared circuit breaker. Messages cannot be sent safely right now.",
+            },
+          });
+          return;
+        }
+      } else if (deps.aiQuota) {
         const allowance = deps.aiQuota.canRequest("moderation");
         if (!allowance.allowed) {
           res.status(503).json({
@@ -545,7 +585,14 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       }
 
       const classified = classifyGeminiError(err);
-      deps.aiQuota?.recordFailure(classified, err instanceof Error ? err.message : String(err));
+      if (deps.aiQuotaStore) {
+        await deps.aiQuotaStore.recordFailure(
+          classified,
+          err instanceof Error ? err.message : String(err),
+        );
+      } else {
+        deps.aiQuota?.recordFailure(classified, err instanceof Error ? err.message : String(err));
+      }
       const codeMap: Record<string, { code: string; message: string }> = {
         rate_limited: {
           code: "MODERATION_RATE_LIMITED",

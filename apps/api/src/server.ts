@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
+import { Redis } from "ioredis";
 import { createDatabaseClient } from "@krikbuzz/database";
 import { createApp } from "./app.js";
 import { loadEnv } from "./config/env.js";
 import { GeminiAiProvider, UnavailableAiProvider } from "./modules/ai/provider.js";
 import { AiQuotaManager } from "./modules/ai/quota-manager.js";
+import { RedisAiQuotaStore } from "./modules/ai/redis-quota-store.js";
 import { CricketDataScheduler } from "./modules/cricket-data/jobs/cricket-data-scheduler.js";
 import { CricketDataOrgProvider } from "./modules/cricket-data/providers/cricketapi.provider.js";
 import { CricketDataCacheService } from "./modules/cricket-data/services/cricket-data-cache.service.js";
@@ -47,12 +49,17 @@ async function bootstrap(): Promise<void> {
   const ai = env.GEMINI_API_KEY
     ? new GeminiAiProvider(env.GEMINI_API_KEY, env.GEMINI_MODEL)
     : new UnavailableAiProvider(env.ALLOW_DEV_MODERATION_FALLBACK);
-  const aiQuota = new AiQuotaManager({
+  const aiQuotaConfig = {
     model: env.GEMINI_MODEL,
     dailyLimit: env.GEMINI_DAILY_LIMIT,
     interactiveReserve: env.GEMINI_INTERACTIVE_RESERVE,
     commentaryEnabled: env.GEMINI_COMMENTARY_ENABLED,
-  });
+  };
+  const aiQuota = new AiQuotaManager(aiQuotaConfig);
+  const aiQuotaRedis = env.REDIS_URL ? new Redis(env.REDIS_URL) : null;
+  const aiQuotaStore = aiQuotaRedis
+    ? new RedisAiQuotaStore(aiQuotaRedis, aiQuotaConfig, env.APP_ENV ?? env.NODE_ENV)
+    : undefined;
 
   if (!env.GEMINI_API_KEY) {
     logger.warn(
@@ -129,6 +136,7 @@ async function bootstrap(): Promise<void> {
     repo,
     ai,
     aiQuota,
+    aiQuotaStore,
     eventBus,
     cricketData,
     get hub() {
@@ -181,6 +189,7 @@ async function bootstrap(): Promise<void> {
     void refs.hub
       ?.close()
       .then(() => eventBus.close())
+      .then(() => aiQuotaRedis?.quit())
       .then(() => repo.close?.())
       .then(() => {
         server.close((err) => {

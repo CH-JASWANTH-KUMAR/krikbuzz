@@ -19,6 +19,16 @@ All local editorial photographs stored in `public/media/cricket/` are free-to-us
 | `public/images/formats/*.svg` | Original monochrome editorial format illustrations | Project-owned (Krikbuzz Live) |
 | `public/images/cricket/avatars/*.svg` | Open Peeps inspired minimal monochrome fan avatar silhouettes | Original inline SVG inspired by Open Peeps (CC0) |
 
+## Official YouTube Video Thumbnails (`public/media/videos/`)
+
+Thumbnails correspond 1:1 to their official `@ICC` YouTube video IDs embedded via click-to-play `youtube-nocookie.com`.
+
+| File | Video ID | Subject | Source URL |
+| --- | --- | --- | --- |
+| `JBMQBccxdEk.webp` | `JBMQBccxdEk` | Ryan Rickelton on Marques Ackerman's quality | https://www.youtube.com/watch?v=JBMQBccxdEk |
+| `LFl7_33Lc6o.webp` | `LFl7_33Lc6o` | Wicket-keeping brilliance from Hamza Tariq | https://www.youtube.com/watch?v=LFl7_33Lc6o |
+| `r6yC8a7CwIM.webp` | `r6yC8a7CwIM` | Andrew McDonald update on Australia squad fitness | https://www.youtube.com/watch?v=r6yC8a7CwIM |
+
 ## Rejected / Excluded Candidates
 
 - `batting-action.jpg` (Pexels 13509635): removed after visual review (bright blue corrugated sheet backdrop clashed with monochrome editorial identity).

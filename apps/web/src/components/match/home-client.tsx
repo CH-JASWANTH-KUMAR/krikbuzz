@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { FromTheBoundary } from "@/components/editorial/from-the-boundary";
 import { AppIcon, CricketIcon, DecorativeIcon } from "@/components/icons";
+import { TeamIdentity } from "@/components/match/team-identity";
 import { LiveScoreTicker } from "@/components/match/live-ticker";
 import { MatchCard } from "@/components/match/match-card";
 import {
@@ -51,9 +52,7 @@ function FeaturedMatchBanner({ match }: { match: ApiMatchRecord }) {
             <div className="mt-6 space-y-4">
               <div className="flex items-baseline justify-between gap-2 border-b border-border pb-4 sm:gap-4">
                 <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-xs font-bold text-foreground sm:size-9 sm:text-sm">
-                    {match.teamACode.slice(0, 3)}
-                  </span>
+                  <TeamIdentity name={match.teamAName} code={match.teamACode} size="large" />
                   <span className="truncate font-score text-lg font-bold tracking-wide text-foreground sm:text-3xl">
                     {match.teamAName}
                   </span>
@@ -78,9 +77,7 @@ function FeaturedMatchBanner({ match }: { match: ApiMatchRecord }) {
 
               <div className="flex items-baseline justify-between gap-2 sm:gap-4">
                 <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
-                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-xs font-bold text-foreground sm:size-9 sm:text-sm">
-                    {match.teamBCode.slice(0, 3)}
-                  </span>
+                  <TeamIdentity name={match.teamBName} code={match.teamBCode} size="large" />
                   <span className="truncate font-score text-lg font-bold tracking-wide text-foreground sm:text-3xl">
                     {match.teamBName}
                   </span>

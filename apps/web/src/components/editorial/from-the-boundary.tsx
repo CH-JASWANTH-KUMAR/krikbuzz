@@ -25,8 +25,8 @@ const CURATED_VIDEOS: CuratedVideo[] = [
     source: "ICC (Official)",
     category: "Player Interviews",
     publishedDate: "24 Dec 2026",
-    poster: "/media/cricket/stadium-dusk.webp",
-    posterAlt: "Cricket stadium under twilight sky and evening floodlights",
+    poster: "/media/videos/JBMQBccxdEk.webp",
+    posterAlt: "Official ICC video thumbnail for Ryan Rickelton on Marques Ackerman",
   },
   {
     id: "LFl7_33Lc6o",
@@ -34,8 +34,8 @@ const CURATED_VIDEOS: CuratedVideo[] = [
     source: "ICC (Official)",
     category: "Match Highlights",
     publishedDate: "21 Dec 2026",
-    poster: "/media/cricket/bat-and-ball.webp",
-    posterAlt: "Cricket bat and red leather ball resting on turf",
+    poster: "/media/videos/LFl7_33Lc6o.webp",
+    posterAlt: "Official ICC video thumbnail for Hamza Tariq wicket-keeping",
   },
   {
     id: "r6yC8a7CwIM",
@@ -43,8 +43,8 @@ const CURATED_VIDEOS: CuratedVideo[] = [
     source: "ICC (Official)",
     category: "Cricket Analysis",
     publishedDate: "22 Dec 2026",
-    poster: "/media/cricket/red-ball-closeup.webp",
-    posterAlt: "Close-up of a stitched red leather cricket ball",
+    poster: "/media/videos/r6yC8a7CwIM.webp",
+    posterAlt: "Official ICC video thumbnail for Andrew McDonald Australia injury update",
   },
 ];
 
@@ -107,7 +107,7 @@ export function FromTheBoundary() {
                       alt={video.posterAlt}
                       fill
                       sizes="(min-width: 768px) 33vw, 100vw"
-                      className="object-cover grayscale-[45%] transition-transform duration-300 group-hover:scale-105"
+                      className="object-cover transition-transform duration-300 group-hover:scale-105"
                       loading="lazy"
                     />
                     <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-black/10" />

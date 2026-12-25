@@ -76,6 +76,72 @@ describe("CricketData parsers", () => {
     });
   });
 
+  it("classifies active-score match with stale matchStarted=false as live and keeps double-headers", () => {
+    const parsed = parseCricApiMatchList([
+      {
+        id: "be888eef-e0b8-49c5-b0f5-807257e312b7",
+        name: "Sri Lanka Women vs Australia Women, 1st ODI",
+        matchType: "odi",
+        status: "Match reduced to 45 overs due to rain - Australia Women opt to bowl",
+        venue: "Rangiri Dambulla International Stadium, Dambulla",
+        teams: ["Sri Lanka Women", "Australia Women"],
+        score: [{ r: 92, w: 5, o: 21, inning: "Sri Lanka Women Inning 1" }],
+        matchStarted: false,
+        matchEnded: false,
+      },
+      {
+        id: "05496aef-1289-4484-a2b4-852c6488cbdd",
+        name: "Indonesia Women vs Philippines Women, 1st T20I",
+        matchType: "t20",
+        status: "Match not started",
+        venue: "Udayana Cricket Ground, Bali",
+        dateTimeGMT: "2026-12-29T01:30:00",
+        teams: ["Indonesia Women", "Philippines Women"],
+        score: [],
+        matchStarted: false,
+        matchEnded: false,
+      },
+      {
+        id: "7736f574-625f-4ef6-91ef-e5e120927384",
+        name: "Indonesia Women vs Philippines Women, 2nd T20I",
+        matchType: "t20",
+        status: "Match not started",
+        venue: "Udayana Cricket Ground, Bali",
+        dateTimeGMT: "2026-12-29T06:00:00",
+        teams: ["Indonesia Women", "Philippines Women"],
+        score: [],
+        matchStarted: false,
+        matchEnded: false,
+      },
+      {
+        id: "abandoned-1",
+        name: "Team X vs Team Y, 1st T20I",
+        matchType: "t20",
+        status: "Match abandoned due to rain",
+        teams: ["Team X", "Team Y"],
+        matchStarted: false,
+        matchEnded: false,
+      },
+      {
+        id: "delayed-1",
+        name: "Team P vs Team Q, 1st ODI",
+        matchType: "odi",
+        status: "Rain delay - play interrupted",
+        teams: ["Team P", "Team Q"],
+        score: [{ r: 40, w: 1, o: 9, inning: "Team P Inning 1" }],
+        matchStarted: true,
+        matchEnded: false,
+      },
+    ]);
+
+    expect(parsed).toHaveLength(5);
+    expect(parsed[0]?.status).toBe("live");
+    expect(parsed[1]?.status).toBe("upcoming");
+    expect(parsed[2]?.status).toBe("upcoming");
+    expect(parsed[3]?.status).toBe("completed");
+    expect(parsed[4]?.status).toBe("innings_break");
+  });
+
   it("parses scorecards safely", () => {
     const sc = parseCricApiScorecard(
       {

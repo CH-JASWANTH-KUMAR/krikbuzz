@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { AppIcon, CricketIcon } from "@/components/icons";
+import { TeamIdentity } from "@/components/match/team-identity";
 import type { ApiMatchRecord, ApiProviderScoreLine } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
@@ -78,9 +79,7 @@ export function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
         <div className="mt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-[11px] font-bold tracking-wide text-foreground">
-                {match.teamACode.slice(0, 3)}
-              </span>
+              <TeamIdentity name={match.teamAName} code={match.teamACode} size="default" />
               <span className="truncate text-sm font-medium text-foreground">
                 {match.teamAName}
               </span>
@@ -109,9 +108,7 @@ export function ProviderMatchCard({ match }: { match: ApiMatchRecord }) {
 
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
-              <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-[11px] font-bold tracking-wide text-foreground">
-                {match.teamBCode.slice(0, 3)}
-              </span>
+              <TeamIdentity name={match.teamBName} code={match.teamBCode} size="default" />
               <span className="truncate text-sm font-medium text-foreground">
                 {match.teamBName}
               </span>

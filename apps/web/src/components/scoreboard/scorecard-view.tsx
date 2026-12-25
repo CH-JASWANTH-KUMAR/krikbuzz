@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ChevronDown, ChevronUp, ShieldCheck } from "lucide-react";
+import { TeamIdentity } from "@/components/match/team-identity";
 import { FadeContent } from "@/components/react-bits/fade-content";
 import { EmptyState } from "@/components/states/view-states";
 import { Badge } from "@/components/ui/badge";
@@ -33,10 +34,13 @@ function InningsSummaryBanner({ innings }: { innings: InningsSummary }) {
   return (
     <div className="grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-4">
       <div className="sm:col-span-2">
-        <p className="text-[11px] font-semibold text-muted-foreground">
-          Innings {innings.number} · {innings.teamCode}
-        </p>
-        <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5">
+        <div className="flex items-center gap-2">
+          <TeamIdentity name={innings.teamName} code={innings.teamCode} size="compact" />
+          <p className="text-[11px] font-semibold text-muted-foreground">
+            Innings {innings.number} · {innings.teamName}
+          </p>
+        </div>
+        <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
           <span className="font-score text-3xl font-extrabold text-foreground tabular-stats">
             {innings.runs}/{innings.wickets}
           </span>

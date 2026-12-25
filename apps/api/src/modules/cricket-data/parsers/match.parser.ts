@@ -47,7 +47,19 @@ function normalizeFormat(raw?: string): string {
 
 export function normalizeCricApiStatus(raw: RawCricApiMatch): MatchStatus {
   const text = (raw.status ?? "").toLowerCase();
-  const hasScores = Array.isArray(raw.score) && raw.score.length > 0;
+  const hasActiveScore =
+    Array.isArray(raw.score) &&
+    raw.score.some(
+      (s) =>
+        (typeof s.r === "number" && s.r > 0) ||
+        (typeof s.w === "number" && s.w > 0) ||
+        (typeof s.o === "number" && s.o > 0),
+    );
+  const isBreakOrPause =
+    /\b(innings break|stumps|lunch|tea|rain delay|match delayed|play interrupted|interrupted|bad light)\b/.test(
+      text,
+    );
+
   if (
     raw.matchEnded ||
     /\b(won by|won|abandoned|cancelled|canceled|no result|match tied|tied|match drawn|draw)\b/.test(
@@ -56,21 +68,22 @@ export function normalizeCricApiStatus(raw: RawCricApiMatch): MatchStatus {
   ) {
     return "completed";
   }
-  if (raw.matchStarted) {
-    if (
-      text.includes("innings break") ||
-      text.includes("stumps") ||
-      text.includes("lunch") ||
-      text.includes("tea") ||
-      text.includes("rain") ||
-      text.includes("delay")
-    ) {
+
+  // An active score means play has started even if the provider left matchStarted=false.
+  if (hasActiveScore) {
+    if (isBreakOrPause) {
       return "innings_break";
     }
-    // CricAPI often retains toss text (e.g. "Haryana opt to bowl") even while play is live.
-    // Classify toss-only with NO score yet as "upcoming" (starting soon), and toss + score as "live".
+    return "live";
+  }
+
+  if (raw.matchStarted) {
+    if (isBreakOrPause || text.includes("delay") || text.includes("rain")) {
+      return "innings_break";
+    }
+    // CricAPI often retains toss text (e.g. "Haryana opt to bowl") before the first ball.
     const isTossOnly = /\b(opt to bat|opt to bowl|won the toss|elected to)\b/.test(text);
-    if (isTossOnly && !hasScores) {
+    if (isTossOnly) {
       return "upcoming";
     }
     return "live";

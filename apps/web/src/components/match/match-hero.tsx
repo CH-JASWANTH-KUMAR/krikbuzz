@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { AppIcon } from "@/components/icons";
 import { BallPill } from "@/components/match/ball-pill";
+import { TeamIdentity } from "@/components/match/team-identity";
 import { IS_DEMO_MODE } from "@/lib/config";
 import { formatOvers, formatRunRate } from "@/lib/formatters/cricket";
 import type { MatchDetail } from "@/lib/mocks/types";
@@ -90,7 +91,12 @@ export function MatchHero({ match, heroRef }: MatchHeroProps) {
             </p>
           )}
 
-          <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <TeamIdentity
+              name={activeInnings?.teamName ?? match.teamB.name}
+              code={activeInnings?.teamCode ?? match.teamB.shortCode}
+              size="large"
+            />
             <h1 className="font-score text-2xl font-bold tracking-wide text-foreground sm:text-3xl">
               {activeInnings?.teamName ?? match.teamB.name}
             </h1>

@@ -84,3 +84,23 @@ Executed against live `http://localhost:3000` (Web) + `http://localhost:4000` (A
 - **Keyboard focus indicator note:** Computed `outlineStyle` on the sampled `Sign up` anchor after Tab was `none` (though `outlineWidth: 3px`); confirm visible `:focus-visible` ring styling across links/buttons if tightening WCAG focus aesthetics.
 - **Authenticated two-browser interactive Fan Zone session & reaction visual timing:** Backend persistence, cross-instance Redis delivery, `5/10s` chat rate limit, `20/10s` reaction rate limit, and `1200ms` client expiry are verified; interactive two-account Playwright login/send/expire flow was skipped to avoid creating test accounts on the development database.
 - **Match Centre mobile screenshot note:** On mobile `390×844`, `position: fixed` bottom navigation overlays mid-frame in `full_page=True` captures (standard Chromium full-page capture behavior); normal viewport scrolling behaves as expected.
+
+## Phase 9.1 — Match Integrity, TeamIdentity, Video Thumbnails & k6 Readiness
+
+### Match Classification & Double-Header Audit
+
+- **Root cause (`Sri Lanka Women vs Australia Women`, `cricketdata_be888eef-e0b8-49c5-b0f5-807257e312b7`):** CricketData returned `matchStarted: false` alongside active score `92/5 (21 ov)` and rain-reduced toss text (`"Match reduced to 45 overs due to rain - Australia Women opt to bowl"`). `normalizeCricApiStatus()` previously checked `hasScores` only inside `if (raw.matchStarted)`, causing it to fall through to `"upcoming"`.
+- **Fix:** Updated `apps/api/src/modules/cricket-data/parsers/match.parser.ts` so active scores (`runs > 0 || wickets > 0 || overs > 0`) classify as `"live"` (or `"innings_break"` for break/delay keywords) even when `matchStarted` is stale. Added regression tests in `apps/api/src/modules/cricket-data/cricket-data.test.ts` (**13/13 PASS**).
+- **Double-header verification:** Both `Indonesia Women vs Philippines Women` fixtures on `2026-12-29` are legitimate distinct matches (`05496aef-1289-4484-a2b4-852c6488cbdd` at `01:30 UTC` and `7736f574-625f-4ef6-91ef-e5e120927384` at `06:00 UTC`); both retained.
+- **Verified live counts:** `All (104)` = **`Live (1)`** + **`Upcoming (30)`** + **`Completed (73)`** (`1` independent `simulated` demo match kept separate).
+
+### Team Identity & Official Video Thumbnails
+
+- Installed MIT-licensed **`country-flag-icons`** in `@krikbuzz/web` and built `apps/web/src/components/match/team-identity.tsx` (`compact`, `default`, `large`). Maps verified national teams (including Women/U19 variants) to ISO SVG flags while guarding franchise/domestic teams so they render clean initials monograms (or verified `imageUrl` with `onError` fallback).
+- Integrated `TeamIdentity` into `ProviderMatchCard`, `FeaturedMatchBanner`, `MatchHero`, and `ScorecardView` innings headers. Unit tests in `team-identity.test.tsx` (**3/3 PASS**).
+- Downloaded 1:1 official `@ICC` YouTube thumbnails (`960×540` WebP, **65 KB total**) into `apps/web/public/media/videos/` and updated `from-the-boundary.tsx` + `ASSET-CREDITS.md`.
+
+### 100,000-Concurrent-User Readiness & k6 Package
+
+- Added `load-tests/` (`README.md`, `ws-fanout.js`, `ws-reconnect.js`, `api-load.js`) with progressive ramp targets (`1k → 5k → 10k → 25k → 50k → 100k`), documented architecture bottlenecks (single-process WS JSON loop, Redis Pub/Sub at-most-once fan-out, PgBouncer pooling, slow-consumer backpressure, reconnect storm jitter), and required staging metrics.
+- **Capacity honesty note:** **100,000 concurrent WebSocket capacity is NOT yet proven.** Local verified evidence remains 50 concurrent WebSocket clients (`avgMs=9.00, p95=18ms`) and 2-instance Redis Pub/Sub (`avgMs=15.17–19.26ms`).

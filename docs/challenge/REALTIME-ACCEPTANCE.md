@@ -1,9 +1,26 @@
 # Realtime Acceptance Verification (Phase 8.15)
 
-## Environment Status
+## Environment Status (Updated Phase 8.17)
 
-- **Redis (`127.0.0.1:6379`):** **UP** — real Pub/Sub integration verified.
-- **PostgreSQL (`127.0.0.1:54329`):** **DOWN** (`ECONNREFUSED`) during this session — database integration tests were not executed against live Postgres.
+- **Redis (`krikbuzz-redis`, `127.0.0.1:6379`):** **UP** — real Pub/Sub & atomic quota coordination verified.
+- **PostgreSQL (`krikbuzz-pg-test`, `127.0.0.1:54329`):** **UP** (started existing container without modifying volume) — real persistence & two-account Fan Zone verified.
+
+## Phase 8.17 M5 Acceptance Results (Real PostgreSQL + Real Redis)
+
+- `src/postgres-integration.test.ts`: **5/5 PASS** (`282ms`).
+- `src/modules/chat/fan-zone-pg-redis.test.ts`: **1/1 PASS** (`504ms`):
+  - Two distinct users created in real PostgreSQL across two independent Express + WebSocket API instances (`m5-A`, `m5-B`).
+  - Message from Account A on App A persisted to PostgreSQL and received by Account B on App B via Redis Pub/Sub without refreshing.
+  - Reply from Account B on App B persisted to PostgreSQL and received by Account A on App A without refreshing.
+  - Abusive message rejected (`422`) and not persisted.
+  - Ephemeral `chat.reaction` (`fire`) delivered across instances with **0 rows** written to `chat_messages`.
+  - Deleted user with valid JWT returned `401 AUTH_SESSION_INVALID` (no FK 500).
+- `src/modules/ai/redis-quota-runtime.test.ts`: **1/1 PASS** (`151ms`).
+- `src/modules/ai/redis-quota-store.test.ts`: **4/4 PASS** (`29ms`).
+- `src/redis-pubsub-integration.test.ts`: **2/2 PASS** (`avgMs=19.26 p95Ms=22 maxMs=22`).
+- `src/phase8-integration.test.ts`: **3/3 PASS** (50-client WS load test `avgMs=9.00 p95Ms=18 p99Ms=18 maxMs=19`).
+- `src/modules/chat/fan-zone-auth.test.ts`: **3/3 PASS**.
+- `src/api-integration.test.ts`: **6/6 PASS**.
 
 ## Root Cause Found & Fixed
 

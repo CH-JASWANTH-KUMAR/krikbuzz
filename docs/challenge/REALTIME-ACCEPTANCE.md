@@ -47,7 +47,29 @@ Malformed Redis payload rejection: PASS
 Local-only fallback mode: PASS
 ```
 
+## Phase 8.18 M7 Workspace Validation & Browser QA Status
+
+### Automated Workspace Validation (Real PostgreSQL + Real Redis)
+
+Full workspace check passed with `TEST_DATABASE_URL` pointing to `krikbuzz-pg-test` (`127.0.0.1:54329`) and Redis (`127.0.0.1:6379`):
+
+- `pnpm typecheck` (`shared`, `database`, `api`, `web`): **PASS**
+- `pnpm lint` (`--max-warnings=0` across all 4 packages): **PASS**
+- `pnpm test` (**30 test files, 104 tests passed**):
+  - `packages/database`: 1 file, **6/6 PASS**
+  - `packages/shared`: 1 file, **8/8 PASS**
+  - `apps/api`: 18 files, **68/68 PASS** (includes real PostgreSQL + Redis Pub/Sub, two-instance `RedisAiQuotaStore`, 50-client WebSocket load test, and two-account Fan Zone persistence)
+  - `apps/web`: 10 files, **22/22 PASS**
+- `pnpm build`: **PASS** (production builds for all 4 packages, including Next.js 16 production build)
+
+### Browser & Responsive QA (Blocked — Not Verified)
+
+- **Playwright:** No Playwright config or test suite exists in the repository.
+- **Chrome DevTools browser subagent:** Blocked — `list_pages` returned `Could not connect to Chrome... Could not find DevToolsActivePort for chrome at /home/chjaswanthkumar/.config/google-chrome/DevToolsActivePort`.
+- **Unverified in-browser:** Multi-viewport visual checks (`360×800`, `390×844`, `768×1024`, `1024×768`, `1440×900`), dark/light theme visual screenshots, interactive tab/filter click-throughs, keyboard focus traversal, and console/hydration inspection across `/`, `/matches`, `/matches/[id]`, `/profile`, `/login`, `/signup`, and `/admin`.
+- **API & Web dev servers:** Both started cleanly during Phase 8.18 (live demo simulator persisted and broadcast balls over Redis Pub/Sub; Next.js 16.5.3 Turbopack ready in `399ms`) and were stopped after the browser connection blocker.
+
 ## Remaining Work
 
-- PostgreSQL was not running on `127.0.0.1:54329` in this session; re-run `postgres-integration.test.ts` and full two-browser Fan Zone acceptance once Docker/PostgreSQL is started.
-- `AiQuotaManager` is currently process-local; moving quota counters/cooldowns into atomic Redis keys is recommended before multi-instance production deployment.
+- Connect Chrome with remote debugging enabled (`chrome://inspect/#remote-debugging`) or add Playwright to run the 5-viewport responsive, accessibility, and screenshot acceptance pass across all 7 routes.
+- Verify the remaining interactive M5/M7 checks in real browsers (5 msgs/10s rate-limit UI feedback, reaction expiry visual timing, and desktop/mobile chat layout).

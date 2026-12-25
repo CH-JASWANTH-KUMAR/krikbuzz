@@ -63,6 +63,53 @@ export interface GroundedAnswerResult {
   answeredAt: string;
 }
 
+export interface BatchCommentaryResult {
+  lines: Map<number, string>;
+  source: "gemini" | "deterministic_fallback";
+}
+
+/**
+ * Validates a batch commentary JSON payload returned by Gemini against the exact
+ * set of requested delivery sequence numbers. Rejects missing, duplicate, unknown,
+ * or empty commentary entries so text can NEVER attach to the wrong ball.
+ */
+export function validateBatchCommentaryResponse(
+  rawText: string,
+  expectedBalls: readonly PersistedBall[],
+): Map<number, string> | null {
+  const match = rawText.match(/\[[\s\S]*\]/);
+  if (!match) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(parsed)) return null;
+
+  const expectedSeqs = new Set(expectedBalls.map((b) => b.seq));
+  const result = new Map<number, string>();
+
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") return null;
+    const seq = (item as { seq?: unknown }).seq;
+    const commentary = (item as { commentary?: unknown }).commentary;
+    if (typeof seq !== "number" || !Number.isInteger(seq)) return null;
+    if (!expectedSeqs.has(seq)) return null;
+    if (result.has(seq)) return null; // Reject duplicate sequence IDs
+    if (typeof commentary !== "string") return null;
+    const cleaned = commentary.trim().replace(/\s+/g, " ").slice(0, 220);
+    if (!cleaned) return null;
+    result.set(seq, cleaned);
+  }
+
+  // Reject silently omitted deliveries.
+  if (result.size !== expectedSeqs.size) return null;
+  return result;
+}
+
 export interface MatchAskContext {
   matchId: string;
   source: "simulated" | "provider_live" | "manual";
@@ -87,6 +134,7 @@ export interface AiProvider {
   getModel?(): string;
   moderateMessage(text: string): Promise<ModerationResult>;
   generateBallCommentary(ball: PersistedBall): Promise<string>;
+  generateBallCommentaryBatch?(balls: PersistedBall[]): Promise<BatchCommentaryResult>;
   answerMatchQuestion(
     question: string,
     balls: PersistedBall[],
@@ -793,6 +841,44 @@ export class GeminiAiProvider implements AiProvider {
     const line = response.text?.trim();
     if (!line) throw new Error("Empty commentary response from Gemini.");
     return line.replace(/\s+/g, " ").slice(0, 220);
+  }
+
+  async generateBallCommentaryBatch(balls: PersistedBall[]): Promise<BatchCommentaryResult> {
+    if (balls.length === 0) {
+      return { lines: new Map(), source: "gemini" };
+    }
+
+    const structured = balls.map((ball) => ({
+      seq: ball.seq,
+      innings: ball.inningsNumber,
+      over: ball.overNumber,
+      ballInOver: ball.legalBallInOver,
+      isLegalDelivery: ball.isLegalDelivery,
+      batter: ball.batterName,
+      bowler: ball.bowlerName,
+      runsBatter: ball.runsBatter,
+      runsExtras: ball.runsExtras,
+      totalRuns: ball.totalRuns,
+      extraType: ball.extraType,
+      isWicket: ball.isWicket,
+      wicketType: ball.wicketType ?? null,
+    }));
+
+    const response = await this.client.models.generateContent({
+      model: this.model,
+      contents: [
+        "Write exactly ONE concise cricket commentary sentence for each delivery in the JSON array below.",
+        "Use ONLY the structured facts for each delivery. Do NOT invent player statistics, prior events, partnerships, or extra numbers.",
+        'Respond strictly with a JSON array of objects: [{"seq": <number>, "commentary": "<one sentence>"}].',
+        `Deliveries: ${JSON.stringify(structured)}`,
+      ].join("\n"),
+    });
+
+    const validated = validateBatchCommentaryResponse(response.text?.trim() ?? "", balls);
+    if (!validated) {
+      throw new Error("Malformed batch commentary response from Gemini.");
+    }
+    return { lines: validated, source: "gemini" };
   }
 
   async answerMatchQuestionDetailed(

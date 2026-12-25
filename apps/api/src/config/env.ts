@@ -29,6 +29,7 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((v) => v === "true"),
+  GEMINI_COMMENTARY_BATCH_SIZE: z.coerce.number().int().min(1).max(12).default(6),
   REDIS_URL: z.string().optional(),
   REDIS_REQUIRED: z
     .enum(["true", "false"])

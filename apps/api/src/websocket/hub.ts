@@ -3,7 +3,11 @@ import { WebSocket, WebSocketServer } from "ws";
 import { WS_EVENTS } from "@krikbuzz/shared";
 import type { PersistedBall } from "../modules/matches/scoring.js";
 import type { RealtimeEventBus } from "../modules/realtime/event-bus.js";
-import type { DistributedEventType, RealtimeEnvelope } from "../modules/realtime/event-schema.js";
+import {
+  DISTRIBUTED_EVENT_TYPES,
+  type DistributedEventType,
+  type RealtimeEnvelope,
+} from "../modules/realtime/event-schema.js";
 import type { ChatRecord, KrikbuzzRepository } from "../repositories/types.js";
 import type { AppLogger } from "../utils/logger.js";
 
@@ -354,15 +358,9 @@ export class MatchWebSocketHub {
 
   broadcastJson(matchId: string, payload: Record<string, unknown>): void {
     const eventType = typeof payload.type === "string" ? payload.type : "";
-    const distributedTypes: ReadonlySet<string> = new Set<DistributedEventType>([
-      WS_EVENTS.BALL,
-      WS_EVENTS.COMMENTARY,
-      WS_EVENTS.CHAT,
-      WS_EVENTS.PREDICTION_LOCK,
-      WS_EVENTS.LEADERBOARD,
-      "match.state",
-      "match.snapshot",
-    ]);
+    const distributedTypes: ReadonlySet<string> = new Set<DistributedEventType>(
+      DISTRIBUTED_EVENT_TYPES,
+    );
 
     if (this.eventBus && distributedTypes.has(eventType)) {
       const seq = typeof payload.seq === "number" && payload.seq > 0 ? payload.seq : undefined;

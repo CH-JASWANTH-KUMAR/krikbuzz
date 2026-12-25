@@ -169,6 +169,14 @@ describe("G1 — Two-Instance Redis Pub/Sub Integration", () => {
         createdAt: new Date().toISOString(),
         timestamp: new Date().toISOString(),
       });
+      hubA.broadcastJson("demo", {
+        type: "chat.reaction",
+        id: "rx-1",
+        matchId: "demo",
+        reaction: "fire",
+        userName: "Fan",
+        timestamp: new Date().toISOString(),
+      });
 
       await new Promise((r) => setTimeout(r, 150));
 
@@ -181,6 +189,7 @@ describe("G1 — Two-Instance Redis Pub/Sub Integration", () => {
       expect(eventTypesB.has("ball")).toBe(true);
       expect(eventTypesB.has("commentary")).toBe(true);
       expect(eventTypesB.has("chat")).toBe(true);
+      expect(eventTypesB.has("chat.reaction")).toBe(true);
       expect(eventTypesB.has("prediction.lock")).toBe(true);
       expect(eventTypesB.has("leaderboard")).toBe(true);
 

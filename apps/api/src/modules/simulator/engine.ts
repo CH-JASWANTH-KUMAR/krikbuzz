@@ -26,8 +26,9 @@ import type { KrikbuzzRepository } from "../../repositories/types.js";
 import type { AppLogger } from "../../utils/logger.js";
 import type { MatchWebSocketHub } from "../../websocket/hub.js";
 
-const MAX_COMMENTARY_CONCURRENCY = 2;
-const MAX_COMMENTARY_RETRIES = 2;
+const MAX_COMMENTARY_CONCURRENCY = 1;
+const MAX_COMMENTARY_QUEUE = 60;
+const MAX_COMMENTARY_RETRIES = 1;
 
 const OUTCOMES: Array<{
   runsBatter: number;
@@ -55,6 +56,8 @@ export class DemoMatchSimulator {
   private readonly seenCommentaryKeys = new Set<string>();
   private inFlightCommentary = 0;
   private stopped = false;
+  private geminiCommentaryCount = 0;
+  private fallbackCommentaryCount = 0;
   private battingState: InningsBattingState = createInitialInningsBattingState(DEMO_BATTING_LINEUP);
   private battingStateKey = "";
   private currentBowler: { id: string; name: string } = DEMO_BOWLERS[0]!;
@@ -65,8 +68,26 @@ export class DemoMatchSimulator {
     private readonly ai: AiProvider,
     private readonly logger: AppLogger,
     private readonly intervalMs = 3000,
-    private readonly options: { enableAsyncAi?: boolean; quotaManager?: AiQuotaManager } = {},
+    private readonly options: {
+      enableAsyncAi?: boolean;
+      quotaManager?: AiQuotaManager;
+      commentaryBatchSize?: number;
+    } = {},
   ) {}
+
+  getCommentaryStats(): {
+    geminiCount: number;
+    fallbackCount: number;
+    queuedCount: number;
+    batchSize: number;
+  } {
+    return {
+      geminiCount: this.geminiCommentaryCount,
+      fallbackCount: this.fallbackCommentaryCount,
+      queuedCount: this.commentaryQueue.length,
+      batchSize: Math.max(1, this.options.commentaryBatchSize ?? 6),
+    };
+  }
 
   start(matchId = "demo"): void {
     if (this.timer) return;
@@ -97,6 +118,9 @@ export class DemoMatchSimulator {
 
   stop(): void {
     this.stopped = true;
+    if (this.commentaryQueue.length > 0) {
+      void this.flushCommentaryQueue();
+    }
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
@@ -363,15 +387,15 @@ export class DemoMatchSimulator {
       }
     }
 
-    // Non-blocking bounded-concurrency async AI commentary queue.
+    // Non-blocking bounded-concurrency async AI batch commentary queue.
     if (this.options.enableAsyncAi !== false) {
-      this.enqueueCommentary(ball);
+      this.enqueueCommentary(ball, postCompletion.complete);
     }
 
     return ball;
   }
 
-  private enqueueCommentary(ball: PersistedBall): void {
+  private enqueueCommentary(ball: PersistedBall, forceFlush = false): void {
     const key = `${ball.matchId}:${ball.seq}`;
     if (this.seenCommentaryKeys.has(key)) return;
     this.seenCommentaryKeys.add(key);
@@ -380,54 +404,76 @@ export class DemoMatchSimulator {
       const first = this.seenCommentaryKeys.values().next().value;
       if (first) this.seenCommentaryKeys.delete(first);
     }
+    if (this.commentaryQueue.length >= MAX_COMMENTARY_QUEUE) {
+      const dropped = this.commentaryQueue.shift()!;
+      void this.emitFallbackLine(dropped, "queue_capacity");
+    }
     this.commentaryQueue.push(ball);
-    this.drainCommentaryQueue();
+
+    const batchSize = Math.max(1, this.options.commentaryBatchSize ?? 6);
+    if (forceFlush || this.commentaryQueue.length >= batchSize) {
+      this.drainCommentaryQueue(true);
+    }
   }
 
-  private drainCommentaryQueue(): void {
+  async flushCommentaryQueue(): Promise<void> {
+    const batchSize = Math.max(1, this.options.commentaryBatchSize ?? 6);
+    while (this.commentaryQueue.length > 0) {
+      const batch = this.commentaryQueue.splice(0, batchSize);
+      await this.processCommentaryBatch(batch);
+    }
+  }
+
+  private drainCommentaryQueue(force = false): void {
+    const batchSize = Math.max(1, this.options.commentaryBatchSize ?? 6);
     while (
-      !this.stopped &&
       this.inFlightCommentary < MAX_COMMENTARY_CONCURRENCY &&
-      this.commentaryQueue.length > 0
+      this.commentaryQueue.length > 0 &&
+      (force || this.commentaryQueue.length >= batchSize)
     ) {
-      const next = this.commentaryQueue.shift()!;
+      const batch = this.commentaryQueue.splice(0, batchSize);
       this.inFlightCommentary += 1;
-      void this.attachCommentaryWithRetry(next).finally(() => {
+      void this.processCommentaryBatch(batch).finally(() => {
         this.inFlightCommentary -= 1;
-        this.drainCommentaryQueue();
+        if (this.commentaryQueue.length >= batchSize) {
+          this.drainCommentaryQueue(false);
+        }
       });
     }
   }
 
-  private async attachCommentaryWithRetry(ball: PersistedBall): Promise<void> {
+  private async emitFallbackLine(ball: PersistedBall, reason: string): Promise<void> {
+    this.fallbackCommentaryCount += 1;
+    this.options.quotaManager?.recordFallback();
+    const fallbackLine = buildDeterministicBallCommentary(ball);
+    await this.repo.updateBallCommentary(ball.matchId, ball.seq, fallbackLine, "ready").catch(() => {});
+    this.hub.broadcastJson(ball.matchId, {
+      type: "commentary",
+      matchId: ball.matchId,
+      seq: ball.seq,
+      cycleNumber: ball.cycleNumber ?? 1,
+      commentary: fallbackLine,
+      source: "deterministic_fallback",
+    });
+    this.logger.debug(
+      { matchId: ball.matchId, seq: ball.seq, reason, source: "deterministic_fallback" },
+      "Stored deterministic commentary fallback",
+    );
+  }
+
+  private async processCommentaryBatch(batch: PersistedBall[]): Promise<void> {
+    if (batch.length === 0) return;
     const qm = this.options.quotaManager;
-    const emitFallback = async (reason: string) => {
-      qm?.recordFallback();
-      const fallbackLine = buildDeterministicBallCommentary(ball);
-      await this.repo.updateBallCommentary(ball.matchId, ball.seq, fallbackLine, "ready").catch(() => {});
-      this.hub.broadcastJson(ball.matchId, {
-        type: "commentary",
-        matchId: ball.matchId,
-        seq: ball.seq,
-        cycleNumber: ball.cycleNumber ?? 1,
-        commentary: fallbackLine,
-        source: "deterministic_fallback",
-      });
-      this.logger.debug(
-        { matchId: ball.matchId, seq: ball.seq, reason, source: "deterministic_fallback" },
-        "Stored deterministic commentary fallback",
-      );
-    };
 
     if (!this.ai.isConfigured()) {
-      await emitFallback("ai_not_configured");
+      for (const ball of batch) await this.emitFallbackLine(ball, "ai_not_configured");
       return;
     }
 
     if (qm) {
       const allowance = qm.canRequest("commentary");
       if (!allowance.allowed) {
-        await emitFallback(allowance.reason ?? "budget_blocked");
+        for (const ball of batch) await this.emitFallbackLine(ball, allowance.reason ?? "budget_blocked");
         return;
       }
     }
@@ -435,43 +481,54 @@ export class DemoMatchSimulator {
     for (let attempt = 0; attempt <= MAX_COMMENTARY_RETRIES; attempt += 1) {
       try {
         qm?.recordAttempt("commentary");
-        const line = await this.ai.generateBallCommentary(ball);
+        let lines: Map<number, string>;
+
+        if (this.ai.generateBallCommentaryBatch && batch.length > 1) {
+          const batchResult = await this.ai.generateBallCommentaryBatch(batch);
+          lines = batchResult.lines;
+        } else {
+          lines = new Map<number, string>();
+          for (const ball of batch) {
+            lines.set(ball.seq, await this.ai.generateBallCommentary(ball));
+          }
+        }
+
         qm?.recordSuccess();
-        await this.repo.updateBallCommentary(ball.matchId, ball.seq, line, "ready");
-        this.hub.broadcastJson(ball.matchId, {
-          type: "commentary",
-          matchId: ball.matchId,
-          seq: ball.seq,
-          cycleNumber: ball.cycleNumber ?? 1,
-          commentary: line,
-          source: "gemini",
-        });
+        for (const ball of batch) {
+          const line = lines.get(ball.seq);
+          if (!line) {
+            await this.emitFallbackLine(ball, "missing_batch_seq");
+            continue;
+          }
+          this.geminiCommentaryCount += 1;
+          await this.repo.updateBallCommentary(ball.matchId, ball.seq, line, "ready");
+          this.hub.broadcastJson(ball.matchId, {
+            type: "commentary",
+            matchId: ball.matchId,
+            seq: ball.seq,
+            cycleNumber: ball.cycleNumber ?? 1,
+            commentary: line,
+            source: "gemini",
+          });
+        }
         this.logger.info(
-          { matchId: ball.matchId, seq: ball.seq, attempt, source: "gemini" },
-          "Commentary generated",
+          { batchSize: batch.length, attempt, source: "gemini" },
+          "Batch commentary generated",
         );
         return;
       } catch (err) {
         const classified = classifyGeminiError(err);
         qm?.recordFailure(classified, err instanceof Error ? err.message : String(err));
 
-        // Do NOT retry rate limits (429), auth errors, or unsupported models.
         if (!classified.retryable || classified.category === "rate_limited" || attempt === MAX_COMMENTARY_RETRIES) {
           this.logger.warn(
-            {
-              matchId: ball.matchId,
-              seq: ball.seq,
-              category: classified.category,
-              status: classified.status,
-              attempt,
-            },
-            "Commentary falling back to deterministic line",
+            { batchSize: batch.length, category: classified.category, status: classified.status, attempt },
+            "Batch commentary falling back to deterministic lines",
           );
-          await emitFallback(classified.category);
+          for (const ball of batch) await this.emitFallbackLine(ball, classified.category);
           return;
         }
-        const delayMs = 250 * 2 ** attempt;
-        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));
       }
     }
   }

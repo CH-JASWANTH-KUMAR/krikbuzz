@@ -19,7 +19,9 @@ import {
 import type { Env } from "./config/env.js";
 import { createErrorHandler, notFoundHandler } from "./middleware/error-handler.js";
 import {
+  buildGroundedMatchContext,
   classifyGeminiError,
+  INSUFFICIENT_DATA_MESSAGE,
   UnavailableAiProvider,
   type AiProvider,
 } from "./modules/ai/provider.js";
@@ -750,6 +752,34 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       scorecard: cachedScorecard,
       lastSyncedAt: match.lastSyncedAt ? match.lastSyncedAt.toISOString() : null,
     };
+
+    // Reserve Ask Match quota via shared Redis store (or local manager) before invoking Gemini.
+    let canCallGemini = ai.isConfigured();
+    if (canCallGemini && deps.aiQuotaStore) {
+      const reservation = await deps.aiQuotaStore.tryReserve("ask_match");
+      canCallGemini = reservation.allowed;
+    } else if (canCallGemini && deps.aiQuota) {
+      const allowance = deps.aiQuota.canRequest("ask_match");
+      canCallGemini = allowance.allowed;
+      if (canCallGemini) deps.aiQuota.recordAttempt("ask_match");
+    }
+
+    if (!canCallGemini && ai.isConfigured()) {
+      const { context, refusalMessage } = buildGroundedMatchContext(
+        parsed.data.question,
+        balls,
+        match.currentInnings,
+        { target: match.target, cycleNumber: activeCycle, matchContext },
+      );
+      res.json({
+        answer: context ? context.deterministicAnswer : refusalMessage ?? INSUFFICIENT_DATA_MESSAGE,
+        source: context ? "deterministic_fallback" : "refusal",
+        grounded: Boolean(context),
+        contextVersion: context?.contextVersion ?? (matchContext.source === "provider_live" ? "provider_aggregate_v1" : "simulator_bbb_v1"),
+        answeredAt: new Date().toISOString(),
+      });
+      return;
+    }
 
     const detailed = ai.answerMatchQuestionDetailed
       ? await ai.answerMatchQuestionDetailed(parsed.data.question, balls, match.currentInnings, {

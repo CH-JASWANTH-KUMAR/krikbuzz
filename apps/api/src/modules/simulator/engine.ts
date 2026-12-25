@@ -7,6 +7,7 @@ import {
   type AiProvider,
 } from "../ai/provider.js";
 import type { AiQuotaManager } from "../ai/quota-manager.js";
+import type { RedisAiQuotaStore } from "../ai/redis-quota-store.js";
 import {
   deriveInningsScore,
   isInningsComplete,
@@ -71,6 +72,7 @@ export class DemoMatchSimulator {
     private readonly options: {
       enableAsyncAi?: boolean;
       quotaManager?: AiQuotaManager;
+      quotaStore?: RedisAiQuotaStore;
       commentaryBatchSize?: number;
     } = {},
   ) {}
@@ -444,7 +446,11 @@ export class DemoMatchSimulator {
 
   private async emitFallbackLine(ball: PersistedBall, reason: string): Promise<void> {
     this.fallbackCommentaryCount += 1;
-    this.options.quotaManager?.recordFallback();
+    if (this.options.quotaStore) {
+      await this.options.quotaStore.recordFallback();
+    } else {
+      this.options.quotaManager?.recordFallback();
+    }
     const fallbackLine = buildDeterministicBallCommentary(ball);
     await this.repo.updateBallCommentary(ball.matchId, ball.seq, fallbackLine, "ready").catch(() => {});
     this.hub.broadcastJson(ball.matchId, {
@@ -464,13 +470,21 @@ export class DemoMatchSimulator {
   private async processCommentaryBatch(batch: PersistedBall[]): Promise<void> {
     if (batch.length === 0) return;
     const qm = this.options.quotaManager;
+    const qs = this.options.quotaStore;
 
     if (!this.ai.isConfigured()) {
       for (const ball of batch) await this.emitFallbackLine(ball, "ai_not_configured");
       return;
     }
 
-    if (qm) {
+    if (qs) {
+      // Single atomic Redis reservation per batch (NOT per ball).
+      const reservation = await qs.tryReserve("commentary");
+      if (!reservation.allowed) {
+        for (const ball of batch) await this.emitFallbackLine(ball, reservation.reason ?? "redis_budget_blocked");
+        return;
+      }
+    } else if (qm) {
       const allowance = qm.canRequest("commentary");
       if (!allowance.allowed) {
         for (const ball of batch) await this.emitFallbackLine(ball, allowance.reason ?? "budget_blocked");
@@ -480,7 +494,7 @@ export class DemoMatchSimulator {
 
     for (let attempt = 0; attempt <= MAX_COMMENTARY_RETRIES; attempt += 1) {
       try {
-        qm?.recordAttempt("commentary");
+        if (!qs) qm?.recordAttempt("commentary");
         let lines: Map<number, string>;
 
         if (this.ai.generateBallCommentaryBatch && batch.length > 1) {
@@ -493,7 +507,7 @@ export class DemoMatchSimulator {
           }
         }
 
-        qm?.recordSuccess();
+        if (!qs) qm?.recordSuccess();
         for (const ball of batch) {
           const line = lines.get(ball.seq);
           if (!line) {
@@ -518,7 +532,11 @@ export class DemoMatchSimulator {
         return;
       } catch (err) {
         const classified = classifyGeminiError(err);
-        qm?.recordFailure(classified, err instanceof Error ? err.message : String(err));
+        if (qs) {
+          await qs.recordFailure(classified, err instanceof Error ? err.message : String(err));
+        } else {
+          qm?.recordFailure(classified, err instanceof Error ? err.message : String(err));
+        }
 
         if (!classified.retryable || classified.category === "rate_limited" || attempt === MAX_COMMENTARY_RETRIES) {
           this.logger.warn(
@@ -541,9 +559,29 @@ export class DemoMatchSimulator {
   ): Promise<void> {
     try {
       const facts = deriveInningsSummaryFacts(allBalls, cycleNumber, inningsNumber);
-      const output = this.ai.generateInningsSummary
-        ? await this.ai.generateInningsSummary(facts)
-        : buildDeterministicInningsSummary(facts);
+      let output = buildDeterministicInningsSummary(facts);
+      if (this.ai.generateInningsSummary && this.ai.isConfigured()) {
+        const allowed = this.options.quotaStore
+          ? (await this.options.quotaStore.tryReserve("innings_summary")).allowed
+          : this.options.quotaManager
+            ? this.options.quotaManager.canRequest("innings_summary").allowed
+            : true;
+
+        if (allowed) {
+          if (!this.options.quotaStore) this.options.quotaManager?.recordAttempt("innings_summary");
+          try {
+            output = await this.ai.generateInningsSummary(facts);
+            if (!this.options.quotaStore) this.options.quotaManager?.recordSuccess();
+          } catch (err) {
+            const classified = classifyGeminiError(err);
+            if (this.options.quotaStore) {
+              await this.options.quotaStore.recordFailure(classified, err instanceof Error ? err.message : String(err));
+            } else {
+              this.options.quotaManager?.recordFailure(classified, err instanceof Error ? err.message : String(err));
+            }
+          }
+        }
+      }
       await this.repo.saveInningsSummary({
         matchId,
         cycleNumber,

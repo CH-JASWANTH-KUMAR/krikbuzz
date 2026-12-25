@@ -157,6 +157,7 @@ async function bootstrap(): Promise<void> {
   refs.hub = new MatchWebSocketHub(server, repo, logger, eventBus);
   refs.simulator = new DemoMatchSimulator(repo, refs.hub, ai, logger, env.SIMULATOR_INTERVAL_MS, {
     quotaManager: aiQuota,
+    quotaStore: aiQuotaStore,
     commentaryBatchSize: env.GEMINI_COMMENTARY_BATCH_SIZE,
   });
   refs.cricketScheduler = new CricketDataScheduler(cricketData, logger, {

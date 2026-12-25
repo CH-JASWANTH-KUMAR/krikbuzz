@@ -30,13 +30,16 @@ export class CricketDataScheduler {
       "Starting conservative CricketData polling scheduler",
     );
 
-    // Single initial sync (1 hit for currentMatches) — avoids bursting quota on restarts.
-    void this.service.syncCurrentMatches(false).catch((err: unknown) => {
-      this.logger.warn(
-        { err: err instanceof Error ? err.message : String(err) },
-        "Initial CricketData currentMatches sync failed",
-      );
-    });
+    // Initial sync: currentMatches + upcoming fixtures (conservative cap of 2 pages).
+    void this.service
+      .syncCurrentMatches(false)
+      .then(() => this.service.syncUpcomingMatches(false))
+      .catch((err: unknown) => {
+        this.logger.warn(
+          { err: err instanceof Error ? err.message : String(err) },
+          "Initial CricketData fixture sync failed",
+        );
+      });
 
     this.liveTimer = setInterval(() => {
       void this.service.syncCurrentMatches(false).catch((err: unknown) => {

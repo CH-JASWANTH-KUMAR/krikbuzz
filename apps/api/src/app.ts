@@ -257,6 +257,19 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       page: Math.floor(offset / limit) + 1,
       lastSyncedAt: cricketStatus?.lastSync.lastSuccessfulSyncAt ?? null,
       syncComplete: cricketStatus?.lastSync.syncComplete ?? false,
+      providerStatus: cricketStatus
+        ? {
+            provider: cricketStatus.provider,
+            enabled: cricketStatus.enabled,
+            configured: cricketStatus.configured,
+            pollingEnabled: cricketStatus.pollingEnabled,
+            lastSuccessfulSyncAt: cricketStatus.lastSync.lastSuccessfulSyncAt,
+            lastError: cricketStatus.quota.lastError,
+            quotaExhausted: cricketStatus.quota.quotaExhausted,
+            providerHitsToday: cricketStatus.quota.providerHitsToday,
+            providerHitsLimit: cricketStatus.quota.providerHitsLimit,
+          }
+        : null,
     });
   });
 

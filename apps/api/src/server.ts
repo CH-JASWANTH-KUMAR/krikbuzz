@@ -1,4 +1,8 @@
+import dns from "node:dns";
 import { createServer } from "node:http";
+
+// Prefer IPv4 DNS results so CricketData API calls avoid dual-stack/NAT64 timeouts.
+dns.setDefaultResultOrder("ipv4first");
 import { Redis } from "ioredis";
 import { createDatabaseClient } from "@krikbuzz/database";
 import { createApp } from "./app.js";

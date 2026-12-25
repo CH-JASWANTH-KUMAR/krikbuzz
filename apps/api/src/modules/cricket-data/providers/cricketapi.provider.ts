@@ -44,7 +44,7 @@ export class CricketDataOrgProvider implements CricketDataProvider {
   }) {
     this.baseUrl = options.baseUrl.replace(/\/$/, "");
     this.apiKey = options.apiKey?.trim() ?? "";
-    this.timeoutMs = options.timeoutMs ?? 10_000;
+    this.timeoutMs = options.timeoutMs ?? 15_000;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 

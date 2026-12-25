@@ -83,6 +83,17 @@ export const apiClient = {
       total?: number;
       lastSyncedAt?: string | null;
       syncComplete?: boolean;
+      providerStatus?: {
+        provider: string;
+        enabled: boolean;
+        configured: boolean;
+        pollingEnabled: boolean;
+        lastSuccessfulSyncAt: string | null;
+        lastError: string | null;
+        quotaExhausted: boolean;
+        providerHitsToday: number | null;
+        providerHitsLimit: number | null;
+      } | null;
     }>(`${API_ENDPOINTS.matches}?${qs.toString()}`);
   },
   getMatchBalls: (matchId: string, since = 0) =>

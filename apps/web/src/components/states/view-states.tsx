@@ -146,7 +146,7 @@ export function OfflineBanner({ onRetry }: { onRetry?: () => void }) {
     >
       <span className="flex items-center gap-2">
         <WifiOff className="size-4 shrink-0 text-warning" aria-hidden="true" />
-        <span>Offline — displaying last loaded data.</span>
+        <span>Offline: displaying last loaded data.</span>
       </span>
       {onRetry && (
         <Button variant="ghost" size="sm" onClick={onRetry}>

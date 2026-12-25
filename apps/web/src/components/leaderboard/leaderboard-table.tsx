@@ -1,6 +1,6 @@
 import * as React from "react";
 import { ArrowDown, ArrowUp, Minus, Trophy } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { FanAvatar } from "@/components/ui/fan-avatar";
 import { EmptyState } from "@/components/states/view-states";
 import {
   Table,
@@ -12,14 +12,6 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { LeaderboardEntry } from "@/lib/mocks/types";
-
-function initials(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
 
 export function LeaderboardTable({
   entries,
@@ -151,11 +143,7 @@ export function LeaderboardTable({
                 </TableCell>
                 <TableCell>
                   <div className="flex items-center gap-2.5">
-                    <Avatar className="size-8 border border-border">
-                      <AvatarFallback className="bg-surface-raised text-xs font-semibold text-foreground">
-                        {initials(entry.name)}
-                      </AvatarFallback>
-                    </Avatar>
+                    <FanAvatar name={entry.name} size={32} />
                     <div>
                       <p className="text-sm font-semibold text-foreground">{entry.name}</p>
                       <p className="text-xs text-muted-foreground sm:hidden tabular-stats">

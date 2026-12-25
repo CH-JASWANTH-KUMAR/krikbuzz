@@ -413,7 +413,7 @@ export const SAMPLE_PREDICTIONS: PredictionItem[] = [
     over: 17,
     status: "locked",
     selectedBucket: "6-10",
-    lockNote: "Over 17 is in progress — locked",
+    lockNote: "Over 17 is in progress (locked)",
   },
   {
     id: "pred-settled-16",
@@ -508,7 +508,7 @@ export const SAMPLE_CHAT_MESSAGES: ChatMessageItem[] = [
     id: "c-2",
     userId: "u-3",
     userName: "Rohan P.",
-    text: "Need 23 off 20 now — surely Blue Chargers are favourites from here.",
+    text: "Need 23 off 20 now. Surely Blue Chargers are favourites from here.",
     timestamp: "2026-12-23T09:42:40.000Z",
     isSample: true,
   },

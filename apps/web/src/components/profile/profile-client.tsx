@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { AppIcon, CricketIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { FanAvatar } from "@/components/ui/fan-avatar";
 import { useAuth } from "@/providers/auth-provider";
 
 export function ProfileClient() {
@@ -37,9 +38,7 @@ export function ProfileClient() {
     <div className="space-y-8">
       <div className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex items-center gap-4">
-          <span className="inline-flex size-14 shrink-0 items-center justify-center rounded-full border border-border bg-surface-secondary font-score text-2xl font-bold text-foreground">
-            {user.name.slice(0, 2).toUpperCase()}
-          </span>
+          <FanAvatar name={user.name} size={56} />
           <div>
             <h1 className="font-score text-3xl font-bold tracking-wide text-foreground">
               {user.name}

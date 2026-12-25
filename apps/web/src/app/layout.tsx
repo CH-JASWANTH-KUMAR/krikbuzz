@@ -31,38 +31,41 @@ export const metadata: Metadata = {
   ...(metadataBase ? { metadataBase } : {}),
   applicationName: "Krikbuzz Live",
   title: {
-    default: "Krikbuzz Live — Live Cricket Scores, Match Centre & Fan Experience",
-    template: "%s · Krikbuzz Live",
+    default: "Krikbuzz Live: Live Cricket Scores, Match Centre & Fan Experience",
+    template: "%s | Krikbuzz Live",
   },
   description:
     "Follow live cricket scores, match scorecards, fixtures, commentary, predictions and fan discussions on Krikbuzz Live.",
+  ...(metadataBase ? { alternates: { canonical: "/" } } : {}),
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
     ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
   openGraph: {
     type: "website",
     siteName: "Krikbuzz Live",
-    title: "Krikbuzz Live — Live Cricket Scores, Match Centre & Fan Experience",
+    title: "Krikbuzz Live: Live Cricket Scores, Match Centre & Fan Experience",
     description:
       "Follow live cricket scores, match scorecards, fixtures, commentary, predictions and fan discussions on Krikbuzz Live.",
     images: [
       {
-        url: "/og/krikbuzz-og.svg",
+        url: "/og/krikbuzz-og.png",
         width: 1200,
         height: 630,
-        alt: "Krikbuzz Live — Editorial Cricket Broadcast Platform",
+        alt: "Krikbuzz Live editorial cricket broadcast platform",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "Krikbuzz Live — Live Cricket Scores, Match Centre & Fan Experience",
+    title: "Krikbuzz Live: Live Cricket Scores, Match Centre & Fan Experience",
     description:
       "Follow live cricket scores, match scorecards, fixtures, commentary, predictions and fan discussions on Krikbuzz Live.",
-    images: ["/og/krikbuzz-og.svg"],
+    images: ["/og/krikbuzz-og.png"],
   },
 };
 

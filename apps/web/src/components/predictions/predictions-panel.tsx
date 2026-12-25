@@ -41,10 +41,10 @@ function mapServerPredictionToItem(p: ApiPredictionRecord, isLockedRealtime: boo
         : undefined,
     lockNote:
       p.status === "settled"
-        ? `Actual bucket: ${p.actualBucket ?? "—"}`
+        ? `Actual bucket: ${p.actualBucket ?? "-"}`
         : isLockedRealtime || p.status === "locked"
-          ? "Locked — over in progress"
-          : "Submitted — locks when over starts",
+          ? "Locked: over in progress"
+          : "Submitted: locks when over starts",
   };
 }
 
@@ -120,7 +120,7 @@ export function PredictionsPanel({
 
     if (!isRealMode) {
       setPreviewSubmitted(selected);
-      toast.info("Preview selection recorded locally — not saved to server.");
+      toast.info("Preview selection recorded locally (not saved to server).");
       return;
     }
 
@@ -250,7 +250,7 @@ export function PredictionsPanel({
                 {existingForTarget.status === "settled"
                   ? `${existingForTarget.actualRuns ?? 0} runs · +${existingForTarget.pointsAwarded ?? 0} pts`
                   : effectiveLocked
-                    ? "Locked — awaiting over completion"
+                    ? "Locked: awaiting over completion"
                     : "Confirmed by server"}
               </span>
             </div>
@@ -362,7 +362,7 @@ export function PredictionsPanel({
                       Innings {item.innings} · Over {item.over}
                     </p>
                     <p className="mt-0.5 text-xs text-muted-foreground">
-                      Pick: <strong className="text-foreground">{item.selectedBucket ?? "—"}</strong>{" "}
+                      Pick: <strong className="text-foreground">{item.selectedBucket ?? "-"}</strong>{" "}
                       · {item.lockNote}
                     </p>
                   </div>

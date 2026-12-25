@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowDown, Loader2, LogIn, Send } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { FanAvatar } from "@/components/ui/fan-avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useSendChat } from "@/hooks/use-krikbuzz-queries";
@@ -176,7 +176,7 @@ export function FanZoneChat({
             tone: "unavailable",
             text:
               err.message ||
-              "Chat moderation is temporarily unavailable. Messages cannot be sent safely right now — your draft has been kept.",
+              "Chat moderation is temporarily unavailable. Messages cannot be sent safely right now. Your draft has been kept.",
           });
         } else if (err.status === 401) {
           logout();
@@ -196,7 +196,7 @@ export function FanZoneChat({
       } else {
         setFeedback({
           tone: "network",
-          text: "Network error — message was not sent. Your draft has been kept for retry.",
+          text: "Network error: message was not sent. Your draft has been kept for retry.",
         });
       }
     }
@@ -265,15 +265,7 @@ export function FanZoneChat({
           ) : (
             messages.map((msg) => (
               <div key={msg.id} className="flex items-start gap-2.5">
-                <Avatar className="mt-0.5 size-7 shrink-0 border border-border">
-                  <AvatarFallback className="bg-surface-raised text-[10px] font-semibold text-foreground">
-                    {msg.userName
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((p) => p[0]?.toUpperCase() ?? "")
-                      .join("")}
-                  </AvatarFallback>
-                </Avatar>
+                <FanAvatar name={msg.userName} size={28} className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline gap-2">
                     <span className="text-xs font-semibold text-foreground">{msg.userName}</span>

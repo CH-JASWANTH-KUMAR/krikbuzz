@@ -34,7 +34,7 @@ function FeaturedMatchBanner({ match }: { match: ApiMatchRecord }) {
   return (
     <article className="overflow-hidden rounded-lg border border-border bg-card">
       <div className="grid lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <div className="flex flex-col justify-between p-6 sm:p-8">
+        <div className="flex min-w-0 flex-col justify-between p-4 sm:p-8">
           <div>
             <div className="flex flex-wrap items-center gap-2.5 text-xs">
               <span className="inline-flex items-center gap-1.5 rounded-sm border border-danger/35 bg-danger-surface px-2 py-0.5 text-[10px] font-semibold tracking-wider text-danger uppercase">
@@ -48,49 +48,55 @@ function FeaturedMatchBanner({ match }: { match: ApiMatchRecord }) {
             </div>
 
             <div className="mt-6 space-y-4">
-              <div className="flex items-baseline justify-between gap-4 border-b border-border pb-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-sm font-bold text-foreground">
+              <div className="flex items-baseline justify-between gap-2 border-b border-border pb-4 sm:gap-4">
+                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-xs font-bold text-foreground sm:size-9 sm:text-sm">
                     {match.teamACode.slice(0, 3)}
                   </span>
-                  <span className="truncate font-score text-2xl font-bold tracking-wide text-foreground sm:text-3xl">
+                  <span className="truncate font-score text-lg font-bold tracking-wide text-foreground sm:text-3xl">
                     {match.teamAName}
                   </span>
                 </div>
                 {scoreA ? (
                   <div className="shrink-0 text-right tabular-stats">
-                    <span className="font-score text-3xl font-extrabold text-foreground sm:text-4xl">
+                    <span className="font-score text-2xl font-extrabold text-foreground sm:text-4xl">
                       {scoreA.total}
                     </span>
                     {scoreA.overs && (
-                      <span className="ml-2 text-xs text-muted-foreground">({scoreA.overs})</span>
+                      <span className="ml-1.5 text-[11px] text-muted-foreground sm:ml-2 sm:text-xs">
+                        ({scoreA.overs})
+                      </span>
                     )}
                   </div>
                 ) : (
-                  <span className="shrink-0 text-xs text-muted-foreground">Score pending</span>
+                  <span className="shrink-0 text-[11px] text-muted-foreground sm:text-xs">
+                    Score pending
+                  </span>
                 )}
               </div>
 
-              <div className="flex items-baseline justify-between gap-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-sm font-bold text-foreground">
+              <div className="flex items-baseline justify-between gap-2 sm:gap-4">
+                <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+                  <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm border border-border bg-surface-secondary font-score text-xs font-bold text-foreground sm:size-9 sm:text-sm">
                     {match.teamBCode.slice(0, 3)}
                   </span>
-                  <span className="truncate font-score text-2xl font-bold tracking-wide text-foreground sm:text-3xl">
+                  <span className="truncate font-score text-lg font-bold tracking-wide text-foreground sm:text-3xl">
                     {match.teamBName}
                   </span>
                 </div>
                 {scoreB ? (
                   <div className="shrink-0 text-right tabular-stats">
-                    <span className="font-score text-3xl font-extrabold text-foreground sm:text-4xl">
+                    <span className="font-score text-2xl font-extrabold text-foreground sm:text-4xl">
                       {scoreB.total}
                     </span>
                     {scoreB.overs && (
-                      <span className="ml-2 text-xs text-muted-foreground">({scoreB.overs})</span>
+                      <span className="ml-1.5 text-[11px] text-muted-foreground sm:ml-2 sm:text-xs">
+                        ({scoreB.overs})
+                      </span>
                     )}
                   </div>
                 ) : (
-                  <span className="shrink-0 text-xs text-muted-foreground">
+                  <span className="shrink-0 text-[11px] text-muted-foreground sm:text-xs">
                     {scores.length > 0 ? "Yet to bat" : "Score pending"}
                   </span>
                 )}
@@ -443,7 +449,7 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
                   alt=""
                   fill
                   sizes="(min-width: 1024px) 33vw, 100vw"
-                  className="pointer-events-none object-cover opacity-35 transition-opacity group-hover:opacity-50"
+                  className="pointer-events-none object-cover opacity-10 invert transition-opacity group-hover:opacity-20 dark:opacity-35 dark:invert-0 dark:group-hover:opacity-50"
                   aria-hidden="true"
                 />
                 <div className="relative z-10 flex items-start justify-between gap-3">

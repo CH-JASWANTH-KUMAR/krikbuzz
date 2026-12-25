@@ -115,4 +115,36 @@ describe("Phase 8.9 — Fan Zone auth, stale JWT & isolation", () => {
       .send({ text: "Sixth request in window" });
     expect(sixth.status).toBe(429);
   });
+
+  it("enforces independent 20/10s reaction rate limit without blocking chat", async () => {
+    const { app } = makeTestApp();
+    const signup = await request(app)
+      .post("/api/auth/signup")
+      .send({ email: "reactor@example.com", password: "password123", name: "Reactor" });
+    const token = (signup.body as { token: string }).token;
+
+    for (let i = 0; i < 20; i += 1) {
+      const rx = await request(app)
+        .post("/api/matches/demo/reactions")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ reaction: "fire" });
+      expect(rx.status).toBe(202);
+    }
+
+    const twentyFirst = await request(app)
+      .post("/api/matches/demo/reactions")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ reaction: "clap" });
+    expect(twentyFirst.status).toBe(429);
+    expect((twentyFirst.body as { error: { code: string } }).error.code).toBe(
+      "REACTION_RATE_LIMITED",
+    );
+
+    // Chat limiter is independent of the reaction limiter.
+    const chatRes = await request(app)
+      .post("/api/matches/demo/chat")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ text: "Still allowed to chat!" });
+    expect(chatRes.status).toBe(201);
+  });
 });

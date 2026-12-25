@@ -91,9 +91,9 @@ export function MatchHero({ match, heroRef }: MatchHeroProps) {
           )}
 
           <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="font-score text-2xl font-bold tracking-wide text-foreground sm:text-3xl">
+            <h1 className="font-score text-2xl font-bold tracking-wide text-foreground sm:text-3xl">
               {activeInnings?.teamName ?? match.teamB.name}
-            </span>
+            </h1>
             <span
               data-score-readout
               className="font-score text-5xl leading-none font-extrabold tracking-tight text-foreground tabular-stats sm:text-6xl"

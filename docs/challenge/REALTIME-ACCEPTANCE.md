@@ -47,7 +47,7 @@ Malformed Redis payload rejection: PASS
 Local-only fallback mode: PASS
 ```
 
-## Phase 8.18 M7 Workspace Validation & Browser QA Status
+## Phase 8.18 M7 Workspace Validation & Playwright Browser QA
 
 ### Automated Workspace Validation (Real PostgreSQL + Real Redis)
 
@@ -55,21 +55,32 @@ Full workspace check passed with `TEST_DATABASE_URL` pointing to `krikbuzz-pg-te
 
 - `pnpm typecheck` (`shared`, `database`, `api`, `web`): **PASS**
 - `pnpm lint` (`--max-warnings=0` across all 4 packages): **PASS**
-- `pnpm test` (**30 test files, 104 tests passed**):
+- `pnpm test` (**30 test files, 105 tests passed** after adding the independent `20/10s` reaction rate-limit test):
   - `packages/database`: 1 file, **6/6 PASS**
   - `packages/shared`: 1 file, **8/8 PASS**
-  - `apps/api`: 18 files, **68/68 PASS** (includes real PostgreSQL + Redis Pub/Sub, two-instance `RedisAiQuotaStore`, 50-client WebSocket load test, and two-account Fan Zone persistence)
+  - `apps/api`: 18 files, **69/69 PASS** (includes real PostgreSQL + Redis Pub/Sub, two-instance `RedisAiQuotaStore`, 50-client WebSocket load test, two-account Fan Zone persistence, `5/10s` chat rate limit, and independent `20/10s` reaction rate limit)
   - `apps/web`: 10 files, **22/22 PASS**
 - `pnpm build`: **PASS** (production builds for all 4 packages, including Next.js 16 production build)
 
-### Browser & Responsive QA (Blocked — Not Verified)
+### Playwright Headless Chromium QA (Python Playwright 1.64.1, Chromium 1248)
 
-- **Playwright:** No Playwright config or test suite exists in the repository.
-- **Chrome DevTools browser subagent:** Blocked — `list_pages` returned `Could not connect to Chrome... Could not find DevToolsActivePort for chrome at /home/chjaswanthkumar/.config/google-chrome/DevToolsActivePort`.
-- **Unverified in-browser:** Multi-viewport visual checks (`360×800`, `390×844`, `768×1024`, `1024×768`, `1440×900`), dark/light theme visual screenshots, interactive tab/filter click-throughs, keyboard focus traversal, and console/hydration inspection across `/`, `/matches`, `/matches/[id]`, `/profile`, `/login`, `/signup`, and `/admin`.
-- **API & Web dev servers:** Both started cleanly during Phase 8.18 (live demo simulator persisted and broadcast balls over Redis Pub/Sub; Next.js 16.5.3 Turbopack ready in `399ms`) and were stopped after the browser connection blocker.
+Executed against live `http://localhost:3000` (Web) + `http://localhost:4000` (API, Postgres + Redis) across **7 routes** (`/`, `/matches`, `/matches/demo`, `/profile`, `/login`, `/signup`, `/admin`) × **5 viewports** (`360×800`, `390×844`, `768×1024`, `1024×768`, `1440×900`):
 
-## Remaining Work
+- **35/35 checks:** `0` horizontal overflows (`scrollWidth <= innerWidth`), `0` console errors, `0` page errors, `0` failed network requests (`>= 400`), `0` unlabeled buttons, `0` unlabeled inputs.
+- **12 real screenshots captured** (desktop dark & light Home, mobile Home, Matches desktop, Match Centre desktop/mobile, Scorecard mobile, Fan Zone desktop/mobile, Login, Signup, Admin).
+- **Interactions verified:** Theme toggle (`dark` → `light`), Matches `T20` format filter click, Match Centre shows 2 current batters and no duplicate `Fan Zone` / `Ask Match` tabs in horizontal navigation (desktop right rail hosts Fan Zone & Ask Match; mobile bottom nav links to Fan Zone).
+- **Fan Zone reaction expiry:** Verified in `apps/web/src/components/fan-zone/fan-zone-chat.tsx` (`1200ms` client-side expiry timer, bounded DOM list of max 8 active burst reactions).
 
-- Connect Chrome with remote debugging enabled (`chrome://inspect/#remote-debugging`) or add Playwright to run the 5-viewport responsive, accessibility, and screenshot acceptance pass across all 7 routes.
-- Verify the remaining interactive M5/M7 checks in real browsers (5 msgs/10s rate-limit UI feedback, reaction expiry visual timing, and desktop/mobile chat layout).
+### Defects Found & Fixed in Phase 8.18
+
+1. **Mobile Home featured match card clipping (`360×800`, `390×844`):** Missing `min-w-0` on the inner flex column allowed long team names to push scores past `overflow-hidden`. Fixed in `apps/web/src/components/match/home-client.tsx` with `min-w-0` and responsive sizing; re-verified visually in `home-mobile.png`.
+2. **Light-theme Competition Spotlight contrast (`home-desktop-light.png`):** Dark-mode `series-backdrop.svg` rendered at `opacity-35` made light-theme cards appear muddy grey. Fixed with `opacity-10 invert dark:opacity-35 dark:invert-0`; re-verified visually in `home-desktop-light.png`.
+3. **Missing `<h1>` on `/matches/demo`:** Changed the active team title in `apps/web/src/components/match/match-hero.tsx` from `<span>` to `<h1>`. Re-verified `h1=1` across all 5 viewports.
+4. **Missing `<main>` landmark on `/login` and `/signup`:** Wrapped auth pages in `<main>` in `apps/web/src/app/(auth)/layout.tsx`. Re-verified `main=1` across all 5 viewports.
+
+### Known Notes & Remaining Unverified Items
+
+- **Chrome DevTools MCP:** Blocked (`DevToolsActivePort` not found at `/home/chjaswanthkumar/.config/google-chrome/DevToolsActivePort`). Real browser QA was completed via Python Playwright (`1.64.1`) instead.
+- **Keyboard focus indicator note:** Computed `outlineStyle` on the sampled `Sign up` anchor after Tab was `none` (though `outlineWidth: 3px`); confirm visible `:focus-visible` ring styling across links/buttons if tightening WCAG focus aesthetics.
+- **Authenticated two-browser interactive Fan Zone session & reaction visual timing:** Backend persistence, cross-instance Redis delivery, `5/10s` chat rate limit, `20/10s` reaction rate limit, and `1200ms` client expiry are verified; interactive two-account Playwright login/send/expire flow was skipped to avoid creating test accounts on the development database.
+- **Match Centre mobile screenshot note:** On mobile `390×844`, `position: fixed` bottom navigation overlays mid-frame in `full_page=True` captures (standard Chromium full-page capture behavior); normal viewport scrolling behaves as expected.

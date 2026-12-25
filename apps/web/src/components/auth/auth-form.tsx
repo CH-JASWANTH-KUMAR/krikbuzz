@@ -69,29 +69,33 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
 
   return (
     <FadeContent className="grid w-full max-w-3xl overflow-hidden rounded-lg border border-border bg-card md:grid-cols-[0.95fr_1.05fr]">
-      <div className="relative hidden flex-col justify-between border-r border-border bg-surface-secondary p-8 md:flex">
+      <div className="relative hidden flex-col justify-between overflow-hidden border-r border-border bg-neutral-950 p-8 md:flex">
         <Image
-          src="/images/cricket/editorial/cricket-editorial.svg"
-          alt="Monochrome cricket ball editorial artwork"
+          src="/media/cricket/stadium-dusk.webp"
+          alt="Cricket stadium at twilight under floodlights"
           fill
           sizes="(min-width: 768px) 380px, 100vw"
-          className="pointer-events-none object-cover opacity-35"
+          className="pointer-events-none object-cover grayscale-[45%] opacity-60"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/60 to-black/45"
         />
         <div className="relative z-10">
-          <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-card px-2.5 py-1 text-[10px] font-semibold tracking-wider text-secondary-foreground uppercase">
+          <span className="inline-flex items-center gap-1.5 rounded-sm border border-white/25 bg-black/60 px-2.5 py-1 text-[10px] font-semibold tracking-wider text-white/90 uppercase">
             <CricketIcon name="ball" size={12} />
             Match Access
           </span>
-          <h2 className="mt-5 font-score text-3xl leading-tight font-bold tracking-wide text-foreground">
+          <h2 className="mt-5 font-score text-3xl leading-tight font-bold tracking-wide text-white">
             Every ball. Every over. Every call.
           </h2>
-          <p className="mt-3 text-sm leading-relaxed text-secondary-foreground">
+          <p className="mt-3 text-sm leading-relaxed text-white/80">
             Sign in to submit next-over predictions, track your match points, and join Fan Zone
             discussions.
           </p>
         </div>
 
-        <ul className="relative z-10 mt-8 space-y-2.5 text-xs text-secondary-foreground">
+        <ul className="relative z-10 mt-8 space-y-2.5 text-xs text-white/85">
           <li className="flex items-center gap-2">
             <AppIcon name="shield_check" size={14} className="text-foreground" />
             Server-side authentication &amp; RBAC

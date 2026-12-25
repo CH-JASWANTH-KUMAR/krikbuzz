@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Clock,
+  ExternalLink,
   Filter,
   Home,
   Info,
@@ -16,6 +17,7 @@ import {
   Menu,
   MessageSquare,
   Moon,
+  Play,
   Radio,
   RefreshCw,
   Search,
@@ -65,6 +67,8 @@ const APP_ICON_MAP: Record<AppIconName, LucideIcon> = {
   login: LogIn,
   logout: LogOut,
   live: Radio,
+  play: Play,
+  external: ExternalLink,
 };
 
 export interface AppIconProps {

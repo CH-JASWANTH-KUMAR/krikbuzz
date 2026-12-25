@@ -47,7 +47,9 @@ export type AppIconName =
   | "moon"
   | "login"
   | "logout"
-  | "live";
+  | "live"
+  | "play"
+  | "external";
 
 export type CricketIconName =
   // Equipment

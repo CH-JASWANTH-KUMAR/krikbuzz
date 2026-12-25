@@ -3,6 +3,7 @@
 import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { FromTheBoundary } from "@/components/editorial/from-the-boundary";
 import { AppIcon, CricketIcon, DecorativeIcon } from "@/components/icons";
 import { LiveScoreTicker } from "@/components/match/live-ticker";
 import { MatchCard } from "@/components/match/match-card";
@@ -133,19 +134,19 @@ function FeaturedMatchBanner({ match }: { match: ApiMatchRecord }) {
 
         <div className="relative hidden min-h-[260px] border-l border-border bg-surface-secondary lg:block">
           <Image
-            src="/images/cricket/venues/stadium-floodlights.svg"
-            alt="Stylized monochrome stadium illustration"
+            src="/media/cricket/stadium-floodlights.webp"
+            alt="Floodlit cricket stadium at night"
             fill
             sizes="(min-width: 1024px) 42vw, 100vw"
-            className="object-cover"
+            className="object-cover grayscale-[40%] contrast-[1.06]"
             priority
           />
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-background/90 via-background/40 to-transparent p-5">
-            <p className="text-[11px] font-medium tracking-wider text-secondary-foreground uppercase">
-              Featured Broadcast Artwork
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent p-5">
+            <p className="text-[11px] font-medium tracking-wider text-white/85 uppercase">
+              Cricket Broadcast
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Illustrated stadium backdrop · Live match data synced from CricketData.org
+            <p className="mt-0.5 text-xs text-white/70">
+              Illustrative stadium photograph. Live scores synced from CricketData.org.
             </p>
           </div>
         </div>
@@ -325,13 +326,18 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
               </div>
               <div className="relative hidden min-h-[220px] border-l border-border bg-surface-secondary lg:block">
                 <Image
-                  src="/images/cricket/venues/stadium-floodlights.svg"
-                  alt="Illustrated monochrome cricket stadium"
+                  src="/media/cricket/stadium-floodlights.webp"
+                  alt="Floodlit cricket stadium at night"
                   fill
                   sizes="(min-width: 1024px) 40vw, 100vw"
-                  className="object-cover"
+                  className="object-cover grayscale-[40%] contrast-[1.06]"
                   priority
                 />
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent p-4">
+                  <p className="text-[11px] font-medium text-white/80">
+                    Illustrative stadium photograph
+                  </p>
+                </div>
               </div>
             </div>
           </div>
@@ -468,17 +474,21 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
         </section>
       )}
 
-      {/* G. Cricket Media & Demo Simulator Callout */}
+      {/* G. From the Boundary Curated Videos */}
+      <FromTheBoundary />
+
+      {/* H. Cricket Media & Demo Simulator Callout */}
       <section aria-labelledby="media-heading" className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="relative overflow-hidden rounded-lg border border-border bg-card">
           <div className="grid sm:grid-cols-[200px_minmax(0,1fr)]">
             <div className="relative min-h-[160px] border-b border-border bg-surface-secondary sm:border-r sm:border-b-0">
               <Image
-                src="/images/cricket/editorial/cricket-editorial.svg"
-                alt="Geometric monochrome cricket ball artwork"
+                src="/media/cricket/bat-and-ball.webp"
+                alt="Wooden cricket bat and red leather ball on green turf"
                 fill
                 sizes="(min-width: 640px) 200px, 100vw"
-                className="object-cover"
+                className="object-cover grayscale-[45%]"
+                loading="lazy"
               />
             </div>
             <div className="flex flex-col justify-between p-5 sm:p-6">

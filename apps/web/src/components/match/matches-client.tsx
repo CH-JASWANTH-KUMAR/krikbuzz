@@ -26,25 +26,25 @@ const FORMAT_TILES: Array<{
     id: "all",
     label: "All Formats",
     caption: "Every synced fixture",
-    image: "/images/cricket/venues/stadium-floodlights.svg",
+    image: "/media/cricket/stadium-floodlights.webp",
   },
   {
     id: "ODI",
     label: "ODI",
     caption: "50-over internationals & List A",
-    image: "/images/formats/odi-format.svg",
+    image: "/media/cricket/bat-and-ball.webp",
   },
   {
     id: "T20",
     label: "T20",
     caption: "High-tempo night cricket",
-    image: "/images/formats/t20-format.svg",
+    image: "/media/cricket/stadium-dusk.webp",
   },
   {
     id: "TEST",
     label: "Test",
     caption: "Multi-day red-ball cricket",
-    image: "/images/formats/test-format.svg",
+    image: "/media/cricket/red-ball-closeup.webp",
   },
 ];
 
@@ -212,15 +212,15 @@ export function MatchesClient() {
                   fill
                   sizes="(min-width: 1024px) 25vw, 50vw"
                   className={cn(
-                    "pointer-events-none object-cover transition-opacity",
-                    active ? "opacity-55" : "opacity-35 group-hover:opacity-45",
+                    "pointer-events-none object-cover grayscale-[50%] transition-transform duration-300 group-hover:scale-105",
+                    active ? "opacity-65" : "opacity-45 group-hover:opacity-55",
                   )}
                   aria-hidden="true"
                 />
               )}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/95 via-background/55 to-background/25"
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/95 via-background/60 to-background/30 dark:from-black/85 dark:via-black/50 dark:to-black/25"
               />
               <div className="relative z-10 flex items-center justify-between">
                 <span className="font-score text-xl font-bold tracking-wide text-foreground sm:text-2xl">

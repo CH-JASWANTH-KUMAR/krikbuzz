@@ -104,3 +104,30 @@ Executed against live `http://localhost:3000` (Web) + `http://localhost:4000` (A
 
 - Added `load-tests/` (`README.md`, `ws-fanout.js`, `ws-reconnect.js`, `api-load.js`) with progressive ramp targets (`1k → 5k → 10k → 25k → 50k → 100k`), documented architecture bottlenecks (single-process WS JSON loop, Redis Pub/Sub at-most-once fan-out, PgBouncer pooling, slow-consumer backpressure, reconnect storm jitter), and required staging metrics.
 - **Capacity honesty note:** **100,000 concurrent WebSocket capacity is NOT yet proven.** Local verified evidence remains 50 concurrent WebSocket clients (`avgMs=9.00, p95=18ms`) and 2-instance Redis Pub/Sub (`avgMs=15.17–19.26ms`).
+
+## Phase 9.2 — Release Hardening, Backpressure & Isolated Test DB
+
+### Isolated PostgreSQL Integration Database
+
+- Created dedicated disposable database **`krikbuzz_integration_test`** inside `krikbuzz-pg-test` and applied all 4 SQL migrations (`0000`–`0003`).
+- Hardened `apps/api/src/postgres-integration.test.ts`: now reads `DATABASE_URL` from `.env` if unset in the shell, validates test DB naming (`/(^|_)integration_test($|_)|(^|_)test($|_)/`), and **throws immediately** instead of truncating if `TEST_DATABASE_URL` resolves to `DATABASE_URL`.
+- Confirmed `krikbuzz_test` retained all **104 real CricketData fixtures** (`1 live, 30 upcoming, 73 completed`) + `1 simulated` demo match after running the entire suite.
+
+### WebSocket Backpressure, Broadcast Efficiency & Jittered Reconnect
+
+- Updated `MatchWebSocketHub` (`apps/api/src/websocket/hub.ts`) with configurable `MatchWebSocketHubOptions` (`maxConnectionsPerMatch`, `maxBufferEvents`, `bufferedAmountWarnBytes=256KB`, `bufferedAmountLimitBytes=1MB`, `heartbeatIntervalMs=30s`), single-serialization payload reuse, `try/catch` per-socket isolation, and `getMetrics()` (`activeConnections`, `activeRooms`, `slowConsumerCount`, `backpressureDisconnects`, `peakBufferedAmountBytes`, `replayRecoveries`, `deliveryFailures`).
+- Added `apps/api/src/websocket/hub-backpressure.test.ts` (**2/2 PASS**) verifying slow-consumer disconnect (`1013`), warning-threshold tracking without disconnect, healthy-client isolation, and single `JSON.stringify` call per broadcast event.
+- Updated `apps/web/src/hooks/use-live-match.ts` with `computeReconnectDelayMs()` jittered exponential backoff (`[0.5 * base, 1.0 * base]`, capped at `15s`) to prevent synchronized reconnect storms; verified in `use-live-match.test.ts` (**2/2 PASS**).
+- Added repeatable staging runner `load-tests/run-staging.sh` covering `1k → 5k → 10k → 25k → 50k → 100k` VUs plus reconnect and REST API load checks.
+
+### Complete Validation Suite Results (Zero Skipped, Zero Failed)
+
+- `pnpm typecheck`: **PASS** (exit `0`, all 4 packages)
+- `pnpm lint` (`--max-warnings=0`): **PASS** (exit `0`, all 4 packages)
+- `pnpm test` (**33 test files, 113/113 tests PASSED** against isolated `krikbuzz_integration_test` + real Redis):
+  - `packages/database`: 1 file, **6/6 PASS**
+  - `packages/shared`: 1 file, **8/8 PASS**
+  - `apps/api`: 19 files, **72/72 PASS** (`50-client WS load test`: `clients=50 balls=6 deliveries=300 avgMs=14.56`)
+  - `apps/web`: 12 files, **27/27 PASS**
+- `pnpm build`: **PASS** (exit `0`, Next.js 16 production build)
+- **Capacity note:** Staging infrastructure for 100,000 distributed clients is not available locally; **100,000 concurrent WebSocket capacity remains unproven** until executed on multi-node staging.

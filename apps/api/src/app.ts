@@ -35,6 +35,7 @@ import {
 } from "./modules/auth/middleware.js";
 import { ChatRateLimiter } from "./modules/chat/rate-limiter.js";
 import type { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
+import { buildAskEvidence, buildCatchUpSummary } from "./modules/matches/insights.js";
 import { deriveInningsScore } from "./modules/matches/scoring.js";
 import {
   pushSubscriptionSchema,
@@ -429,6 +430,20 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     res.json({ balls });
   });
 
+  // 3b. Smart Catch-up summary (deterministic from persisted deliveries).
+  app.get("/api/matches/:id/catch-up", async (req, res) => {
+    const matchId = req.params.id;
+    const match = await repo.getMatchById(matchId);
+    if (!match) {
+      res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found." } });
+      return;
+    }
+    const parsedQuery = sinceQuerySchema.safeParse(req.query);
+    const since = parsedQuery.success ? parsedQuery.data.since : 0;
+    const balls = await repo.getBallsSince(matchId, 0);
+    res.json(buildCatchUpSummary(matchId, balls, since, match.cycleNumber ?? 1));
+  });
+
   // 4. Predictions
   app.get("/api/matches/:id/predictions/me", requireAuth, async (req: AuthenticatedRequest, res) => {
     const matchId = String(req.params.id);
@@ -788,6 +803,17 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       if (canCallGemini) deps.aiQuota.recordAttempt("ask_match");
     }
 
+    const evidence = buildAskEvidence(parsed.data.question, balls, {
+      id: match.id,
+      source: matchContext.source,
+      currentInnings: match.currentInnings,
+      cycleNumber: activeCycle,
+      target: match.target,
+      tossSummary: matchContext.tossSummary,
+      venue: match.venue,
+      scores: matchContext.scores,
+    });
+
     if (!canCallGemini && ai.isConfigured()) {
       const { context, refusalMessage } = buildGroundedMatchContext(
         parsed.data.question,
@@ -801,6 +827,7 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
         grounded: Boolean(context),
         contextVersion: context?.contextVersion ?? (matchContext.source === "provider_live" ? "provider_aggregate_v1" : "simulator_bbb_v1"),
         answeredAt: new Date().toISOString(),
+        evidence: context ? evidence : [],
       });
       return;
     }
@@ -834,7 +861,10 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       },
       "Ask Match answered",
     );
-    res.json(detailed);
+    res.json({
+      ...detailed,
+      evidence: detailed.grounded ? evidence : [],
+    });
   });
 
   // 7a. On-demand cached provider scorecard endpoint

@@ -4,6 +4,9 @@ import * as React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { AppIcon, CricketIcon } from "@/components/icons";
+import { MatchPulse } from "@/components/match/match-pulse";
+import { MatchupLab } from "@/components/match/matchup-lab";
+import { SmartCatchUp } from "@/components/match/smart-catchup";
 import { PlayerSummary } from "@/components/scoreboard/player-summary";
 import { MatchOverviewSkeleton } from "@/components/states/view-states";
 import { formatOvers } from "@/lib/formatters/cricket";
@@ -21,6 +24,8 @@ export function MatchOverviewClient() {
 
   return (
     <div className="space-y-6">
+      <SmartCatchUp match={match} />
+
       {/* Match facts strip */}
       <section
         aria-label="Match facts"
@@ -108,6 +113,10 @@ export function MatchOverviewClient() {
           </div>
         </section>
       )}
+
+      {/* Match Pulse & Matchup Lab */}
+      <MatchPulse match={match} />
+      <MatchupLab match={match} />
 
       {/* Match artwork + section shortcuts */}
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">

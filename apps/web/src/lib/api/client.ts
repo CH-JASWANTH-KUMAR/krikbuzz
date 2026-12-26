@@ -125,6 +125,52 @@ export const apiClient = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  getFollows: (token: string) =>
+    requestJson<{
+      follows: Array<{
+        kind: "team" | "player" | "competition" | "match";
+        entityId: string;
+        label: string;
+        createdAt: string;
+      }>;
+    }>("/api/me/follows", { method: "GET" }, token),
+  addFollow: (
+    item: { kind: "team" | "player" | "competition" | "match"; entityId: string; label: string },
+    token: string,
+  ) =>
+    requestJson<{
+      follow: {
+        kind: "team" | "player" | "competition" | "match";
+        entityId: string;
+        label: string;
+        createdAt: string;
+      };
+    }>("/api/me/follows", { method: "POST", body: JSON.stringify(item) }, token),
+  removeFollow: (
+    item: { kind: "team" | "player" | "competition" | "match"; entityId: string },
+    token: string,
+  ) =>
+    requestJson<{ removed: number }>(
+      "/api/me/follows",
+      { method: "DELETE", body: JSON.stringify(item) },
+      token,
+    ),
+  syncFollows: (
+    items: Array<{
+      kind: "team" | "player" | "competition" | "match";
+      entityId: string;
+      label: string;
+    }>,
+    token: string,
+  ) =>
+    requestJson<{
+      follows: Array<{
+        kind: "team" | "player" | "competition" | "match";
+        entityId: string;
+        label: string;
+        createdAt: string;
+      }>;
+    }>("/api/me/follows/sync", { method: "PUT", body: JSON.stringify({ items }) }, token),
   buildWebSocketUrl: (matchId: string, since = 0) =>
     `${WS_BASE}${API_ENDPOINTS.wsUrl(matchId, since)}`,
 };

@@ -35,6 +35,12 @@ import {
 } from "./modules/auth/middleware.js";
 import { ChatRateLimiter } from "./modules/chat/rate-limiter.js";
 import type { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
+import {
+  followItemSchema,
+  followKindSchema,
+  InMemoryUserFollowsStore,
+  type UserFollowsStore,
+} from "./modules/follows/user-follows.js";
 import { buildAskEvidence, buildCatchUpSummary } from "./modules/matches/insights.js";
 import { deriveInningsScore } from "./modules/matches/scoring.js";
 import {
@@ -56,12 +62,14 @@ export interface AppDependencies {
   eventBus?: RealtimeEventBus;
   cricketData?: CricketDataService;
   pushService?: WicketPushService;
+  followsStore?: UserFollowsStore;
   onSimulate?: (matchId: string, count: number) => Promise<number[]>;
 }
 
 export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {}): Express {
   const app = express();
   const repo = deps.repo ?? new InMemoryRepository();
+  const followsStore = deps.followsStore ?? new InMemoryUserFollowsStore();
   const pushService =
     deps.pushService ??
     new WicketPushService(logger, {
@@ -1009,6 +1017,52 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
     const matchId = parsed.success ? parsed.data.matchId : undefined;
     const removed = pushService.unsubscribe(req.user!.sub, endpoint, matchId);
     res.json({ removed });
+  });
+
+  // Persistent user follow preferences (teams, players, competitions, matches).
+  app.get("/api/me/follows", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const follows = await followsStore.list(req.user!.sub);
+    res.json({ follows });
+  });
+
+  app.post("/api/me/follows", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const parsed = followItemSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid follow payload." },
+      });
+      return;
+    }
+    const follow = await followsStore.add(req.user!.sub, parsed.data);
+    res.status(201).json({ follow });
+  });
+
+  app.delete("/api/me/follows", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const parsed = z
+      .object({ kind: followKindSchema, entityId: z.string().min(1).max(160) })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid unfollow payload." },
+      });
+      return;
+    }
+    const removed = await followsStore.remove(req.user!.sub, parsed.data.kind, parsed.data.entityId);
+    res.json({ removed });
+  });
+
+  app.put("/api/me/follows/sync", requireAuth, async (req: AuthenticatedRequest, res) => {
+    const parsed = z
+      .object({ items: z.array(followItemSchema).max(100) })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid follow sync payload." },
+      });
+      return;
+    }
+    const follows = await followsStore.sync(req.user!.sub, parsed.data.items);
+    res.json({ follows });
   });
 
   app.use(notFoundHandler);

@@ -16,6 +16,7 @@ import { CricketDataCacheService } from "./modules/cricket-data/services/cricket
 import { CricketDataQuotaService } from "./modules/cricket-data/services/cricket-data-quota.service.js";
 import { CricketDataSyncService } from "./modules/cricket-data/services/cricket-data-sync.service.js";
 import { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
+import { PostgresUserFollowsStore, type UserFollowsStore } from "./modules/follows/user-follows.js";
 import { LocalEventBus, type RealtimeEventBus } from "./modules/realtime/event-bus.js";
 import { RedisEventBus } from "./modules/realtime/redis-bus.js";
 import { DemoMatchSimulator } from "./modules/simulator/engine.js";
@@ -30,10 +31,12 @@ const logger = createLogger(env.NODE_ENV);
 
 async function bootstrap(): Promise<void> {
   let repo: KrikbuzzRepository;
+  let followsStore: UserFollowsStore | undefined;
 
   if (env.DATABASE_URL) {
     const client = createDatabaseClient(env.DATABASE_URL);
     repo = new DrizzleRepository(client);
+    followsStore = new PostgresUserFollowsStore(client.pool);
     // Fail fast if PostgreSQL is unreachable — NEVER silently fall back to memory.
     await repo.ensureDemoMatch();
     logger.info("Connected to PostgreSQL via DrizzleRepository");
@@ -143,6 +146,7 @@ async function bootstrap(): Promise<void> {
     aiQuotaStore,
     eventBus,
     cricketData,
+    followsStore,
     get hub() {
       return refs.hub;
     },

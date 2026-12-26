@@ -59,6 +59,17 @@ import { IS_DEMO_MODE } from "@/lib/config";
 import { formatOvers, formatRunRate } from "@/lib/formatters/cricket";
 import type { MatchDetail } from "@/lib/mocks/types";
 
+interface EvidenceItem {
+  type: string;
+  label: string;
+  value: string;
+  source: string;
+  matchId: string;
+  innings?: number;
+  over?: number;
+  seq?: number;
+}
+
 interface QaEntry {
   id: string;
   question: string;
@@ -67,6 +78,7 @@ interface QaEntry {
   source?: "gemini" | "deterministic_fallback" | "refusal";
   grounded?: boolean;
   unsupported?: boolean;
+  evidence?: EvidenceItem[];
 }
 
 function getSuggestedQuestions(match: MatchDetail): string[] {
@@ -303,6 +315,7 @@ export function AskMatchPanel({
         answer: string;
         source?: "gemini" | "deterministic_fallback" | "refusal";
         grounded?: boolean;
+        evidence?: EvidenceItem[];
       };
       const unsupported =
         res.source === "refusal" ||
@@ -313,12 +326,13 @@ export function AskMatchPanel({
       setEntries((prev) => [
         ...prev,
         {
-          id: `qa-${Date.now()}`,
+          id: `qa-${nextIdRef.current++}`,
           question: trimmed,
           answer: res.answer,
           source: res.source,
           grounded: res.grounded ?? !unsupported,
           unsupported,
+          evidence: res.evidence,
         },
       ]);
     } catch (err) {
@@ -469,6 +483,25 @@ export function AskMatchPanel({
                         </button>
                       )}
                     </div>
+                    {entry.evidence && entry.evidence.length > 0 && (
+                      <details className="mt-2.5 rounded-md border border-border bg-card px-3 py-2 text-xs">
+                        <summary className="cursor-pointer font-semibold text-secondary-foreground hover:text-foreground">
+                          Why this answer? ({entry.evidence.length} verified{" "}
+                          {entry.evidence.length === 1 ? "fact" : "facts"})
+                        </summary>
+                        <ul className="mt-2 space-y-1.5 border-t border-border pt-2">
+                          {entry.evidence.map((ev, idx) => (
+                            <li key={`${ev.label}-${idx}`} className="flex flex-wrap items-baseline justify-between gap-2">
+                              <span className="text-muted-foreground">{ev.label}</span>
+                              <span className="font-medium text-foreground tabular-stats">
+                                {ev.value}
+                                {ev.seq ? ` (#${ev.seq})` : ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                 </div>
               ))}

@@ -61,6 +61,16 @@ export function shouldAcceptBallSequence(lastSeq: number, incomingSeq: number): 
   return Number.isInteger(incomingSeq) && incomingSeq > lastSeq;
 }
 
+/**
+ * Computes jittered exponential backoff in [0.5 * base, 1.0 * base] capped at 15s
+ * to prevent synchronized reconnect storms when a WebSocket gateway restarts.
+ */
+export function computeReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
+  const base = Math.min(1000 * 2 ** Math.max(0, attempt), 15_000);
+  const clampedRandom = Math.max(0, Math.min(1, random()));
+  return Math.round(base * (0.5 + 0.5 * clampedRandom));
+}
+
 export function useLiveMatch({
   matchId,
   initialSeq = 0,
@@ -180,7 +190,7 @@ export function useLiveMatch({
         if (cancelled) return;
         const attempt = retryAttemptRef.current;
         retryAttemptRef.current = Math.min(attempt + 1, 5);
-        const delayMs = Math.min(1000 * 2 ** attempt, 15_000);
+        const delayMs = computeReconnectDelayMs(attempt);
         setStatus("reconnecting");
         retryTimer = setTimeout(connect, delayMs);
       };

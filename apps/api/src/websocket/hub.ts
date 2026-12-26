@@ -11,10 +11,29 @@ import {
 import type { ChatRecord, KrikbuzzRepository } from "../repositories/types.js";
 import type { AppLogger } from "../utils/logger.js";
 
-const MAX_CONNECTIONS_PER_MATCH = 500;
-const MAX_BUFFER_EVENTS = 250;
-const MAX_BUFFERED_AMOUNT_BYTES = 1_000_000;
-const HEARTBEAT_INTERVAL_MS = 30_000;
+const DEFAULT_MAX_CONNECTIONS_PER_MATCH = 500;
+const DEFAULT_MAX_BUFFER_EVENTS = 250;
+const DEFAULT_BUFFERED_AMOUNT_WARN_BYTES = 256_000;
+const DEFAULT_BUFFERED_AMOUNT_LIMIT_BYTES = 1_000_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
+
+export interface MatchWebSocketHubOptions {
+  maxConnectionsPerMatch?: number;
+  maxBufferEvents?: number;
+  bufferedAmountWarnBytes?: number;
+  bufferedAmountLimitBytes?: number;
+  heartbeatIntervalMs?: number;
+}
+
+export interface WebSocketHubMetrics {
+  activeConnections: number;
+  activeRooms: number;
+  slowConsumerCount: number;
+  backpressureDisconnects: number;
+  peakBufferedAmountBytes: number;
+  replayRecoveries: number;
+  deliveryFailures: number;
+}
 
 interface BallWireEvent {
   type: "ball";
@@ -40,6 +59,7 @@ interface ManagedClient {
   socket: WebSocket;
   matchId: string;
   isAlive: boolean;
+  slowWarned: boolean;
   state: "BUFFERING" | "LIVE";
   lastSentSeq: number;
   buffer: BallWireEvent[];
@@ -85,13 +105,32 @@ export class MatchWebSocketHub {
   private readonly unsubscribeBus?: () => void;
   private readonly unsubscribeReconnect?: () => void;
   private readonly reconcilingMatches = new Set<string>();
+  private readonly maxConnectionsPerMatch: number;
+  private readonly maxBufferEvents: number;
+  private readonly bufferedAmountWarnBytes: number;
+  private readonly bufferedAmountLimitBytes: number;
+  private slowConsumerCount = 0;
+  private backpressureDisconnects = 0;
+  private peakBufferedAmountBytes = 0;
+  private replayRecoveries = 0;
+  private deliveryFailures = 0;
 
   constructor(
     server: Server,
     private readonly repo: KrikbuzzRepository,
     private readonly logger: AppLogger,
     private readonly eventBus?: RealtimeEventBus,
+    options: MatchWebSocketHubOptions = {},
   ) {
+    this.maxConnectionsPerMatch =
+      options.maxConnectionsPerMatch ?? DEFAULT_MAX_CONNECTIONS_PER_MATCH;
+    this.maxBufferEvents = options.maxBufferEvents ?? DEFAULT_MAX_BUFFER_EVENTS;
+    this.bufferedAmountWarnBytes =
+      options.bufferedAmountWarnBytes ?? DEFAULT_BUFFERED_AMOUNT_WARN_BYTES;
+    this.bufferedAmountLimitBytes =
+      options.bufferedAmountLimitBytes ?? DEFAULT_BUFFERED_AMOUNT_LIMIT_BYTES;
+    const heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
+
     this.wss = new WebSocketServer({
       server,
       path: "/ws",
@@ -111,7 +150,7 @@ export class MatchWebSocketHub {
       });
     }
 
-    this.heartbeatTimer = setInterval(() => this.runHeartbeat(), HEARTBEAT_INTERVAL_MS);
+    this.heartbeatTimer = setInterval(() => this.runHeartbeat(), heartbeatIntervalMs);
     this.heartbeatTimer.unref();
   }
 
@@ -153,6 +192,7 @@ export class MatchWebSocketHub {
         recovered += 1;
       }
       if (recovered > 0) {
+        this.replayRecoveries += recovered;
         this.logger.info({ matchId, sinceSeq, recovered }, "Recovery completed");
       }
     } catch (err) {
@@ -199,7 +239,7 @@ export class MatchWebSocketHub {
     }
 
     const room = this.rooms.get(matchId) ?? new Set<ManagedClient>();
-    if (room.size >= MAX_CONNECTIONS_PER_MATCH) {
+    if (room.size >= this.maxConnectionsPerMatch) {
       socket.close(1013, "Match room connection limit reached");
       return;
     }
@@ -208,6 +248,7 @@ export class MatchWebSocketHub {
       socket,
       matchId,
       isAlive: true,
+      slowWarned: false,
       state: "BUFFERING",
       lastSentSeq: since,
       buffer: [],
@@ -269,19 +310,61 @@ export class MatchWebSocketHub {
     }
   }
 
-  private sendRaw(client: ManagedClient, serialized: string): void {
-    if (client.socket.readyState !== WebSocket.OPEN) return;
-    if (client.socket.bufferedAmount > MAX_BUFFERED_AMOUNT_BYTES) {
-      this.logger.warn({ matchId: client.matchId }, "Closing slow WebSocket consumer");
+  private sendRaw(client: ManagedClient, serialized: string): boolean {
+    if (client.socket.readyState !== WebSocket.OPEN) return false;
+    const buffered = client.socket.bufferedAmount;
+    if (buffered > this.peakBufferedAmountBytes) {
+      this.peakBufferedAmountBytes = buffered;
+    }
+    if (buffered > this.bufferedAmountLimitBytes) {
+      this.backpressureDisconnects += 1;
+      this.logger.warn(
+        {
+          matchId: client.matchId,
+          bufferedAmountBytes: buffered,
+          limitBytes: this.bufferedAmountLimitBytes,
+        },
+        "Closing slow WebSocket consumer due to backpressure limit",
+      );
       client.socket.close(1013, "Slow consumer backpressure");
       this.removeClient(client);
-      return;
+      return false;
     }
-    client.socket.send(serialized);
+    if (buffered > this.bufferedAmountWarnBytes && !client.slowWarned) {
+      client.slowWarned = true;
+      this.slowConsumerCount += 1;
+      this.logger.warn(
+        {
+          matchId: client.matchId,
+          bufferedAmountBytes: buffered,
+          warnBytes: this.bufferedAmountWarnBytes,
+        },
+        "WebSocket consumer bufferedAmount crossed warning threshold",
+      );
+    } else if (buffered <= this.bufferedAmountWarnBytes && client.slowWarned) {
+      client.slowWarned = false;
+    }
+    try {
+      client.socket.send(serialized);
+      return true;
+    } catch (err) {
+      this.deliveryFailures += 1;
+      this.logger.warn(
+        { matchId: client.matchId, error: err instanceof Error ? err.message : String(err) },
+        "WebSocket send failed; isolating client",
+      );
+      try {
+        client.socket.close(1011, "Delivery failure");
+      } catch {
+        // Socket may already be closing.
+      }
+      this.removeClient(client);
+      return false;
+    }
   }
 
-  private sendEvent(client: ManagedClient, payload: unknown): void {
-    this.sendRaw(client, JSON.stringify(payload));
+  private sendEvent(client: ManagedClient, payload: unknown): boolean {
+    return this.sendRaw(client, JSON.stringify(payload));
   }
 
   private removeClient(client: ManagedClient): void {
@@ -313,8 +396,9 @@ export class MatchWebSocketHub {
     const serialized = JSON.stringify(wire);
     for (const client of room) {
       if (client.state === "BUFFERING") {
-        if (client.buffer.length >= MAX_BUFFER_EVENTS) {
-          client.socket.close(1013, "Replay buffer overflow — reconnect with last seq");
+        if (client.buffer.length >= this.maxBufferEvents) {
+          this.backpressureDisconnects += 1;
+          client.socket.close(1013, "Replay buffer overflow - reconnect with last seq");
           this.removeClient(client);
           continue;
         }
@@ -323,8 +407,9 @@ export class MatchWebSocketHub {
       }
 
       if (wire.seq <= client.lastSentSeq) continue;
-      this.sendRaw(client, serialized);
-      client.lastSentSeq = wire.seq;
+      if (this.sendRaw(client, serialized)) {
+        client.lastSentSeq = wire.seq;
+      }
     }
   }
 
@@ -381,6 +466,22 @@ export class MatchWebSocketHub {
 
   getRoomClientCount(matchId: string): number {
     return this.rooms.get(matchId)?.size ?? 0;
+  }
+
+  getMetrics(): WebSocketHubMetrics {
+    let activeConnections = 0;
+    for (const room of this.rooms.values()) {
+      activeConnections += room.size;
+    }
+    return {
+      activeConnections,
+      activeRooms: this.rooms.size,
+      slowConsumerCount: this.slowConsumerCount,
+      backpressureDisconnects: this.backpressureDisconnects,
+      peakBufferedAmountBytes: this.peakBufferedAmountBytes,
+      replayRecoveries: this.replayRecoveries,
+      deliveryFailures: this.deliveryFailures,
+    };
   }
 
   broadcastChat(chat: ChatRecord): void {

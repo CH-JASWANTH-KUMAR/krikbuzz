@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import {
   AlertCircle,
   CheckCircle2,
@@ -493,10 +494,18 @@ export function AskMatchPanel({
                           {entry.evidence.map((ev, idx) => (
                             <li key={`${ev.label}-${idx}`} className="flex flex-wrap items-baseline justify-between gap-2">
                               <span className="text-muted-foreground">{ev.label}</span>
-                              <span className="font-medium text-foreground tabular-stats">
-                                {ev.value}
-                                {ev.seq ? ` (#${ev.seq})` : ""}
-                              </span>
+                              {ev.seq ? (
+                                <Link
+                                  href={`/matches/${encodeURIComponent(ev.matchId)}/commentary?seq=${ev.seq}`}
+                                  className="font-medium text-foreground underline decoration-border underline-offset-2 hover:opacity-80 tabular-stats"
+                                >
+                                  {ev.value} (#{ev.seq})
+                                </Link>
+                              ) : (
+                                <span className="font-medium text-foreground tabular-stats">
+                                  {ev.value}
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>

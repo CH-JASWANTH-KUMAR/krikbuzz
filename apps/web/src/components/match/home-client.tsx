@@ -6,6 +6,7 @@ import Link from "next/link";
 import { FromTheBoundary } from "@/components/editorial/from-the-boundary";
 import { AppIcon, CricketIcon, DecorativeIcon } from "@/components/icons";
 import { TeamIdentity } from "@/components/match/team-identity";
+import { YourMatchday } from "@/components/match/your-matchday";
 import { LiveScoreTicker } from "@/components/match/live-ticker";
 import { MatchCard } from "@/components/match/match-card";
 import {
@@ -430,6 +431,9 @@ export function HomeClient({ forceDemo = IS_DEMO_MODE }: { forceDemo?: boolean }
           }
         />
       )}
+
+      {/* C2. Personalized Your Matchday */}
+      {providerMatches.length > 0 && <YourMatchday matches={providerMatches} />}
 
       {/* F. Competition Spotlight */}
       {competitions.length > 0 && (

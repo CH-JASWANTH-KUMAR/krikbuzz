@@ -1,5 +1,7 @@
 "use client";
 
+import * as React from "react";
+import { WifiOff } from "lucide-react";
 import { AskMatchPanel } from "@/components/ask-match/ask-match-panel";
 import { CommentaryFeed } from "@/components/commentary/commentary-feed";
 import { FanZoneChat } from "@/components/fan-zone/fan-zone-chat";
@@ -12,11 +14,115 @@ import { IS_DEMO_MODE } from "@/lib/config";
 import { SAMPLE_CHAT_MESSAGES, SAMPLE_LEADERBOARD, SAMPLE_PREDICTIONS } from "@/lib/mocks/fixtures";
 import { useAuth } from "@/providers/auth-provider";
 import { useLiveMatchContext } from "@/providers/live-match-provider";
+import type { MatchDetail } from "@/lib/mocks/types";
+
+interface CachedScorecardSnapshot {
+  savedAt: string;
+  match: MatchDetail;
+}
 
 export function ScorecardClient() {
-  const { match, isLoading } = useLiveMatchContext();
-  if (isLoading || !match) return <MatchSectionSkeleton rows={6} />;
-  return <ScorecardView match={match} />;
+  const { match, matchId, isLoading } = useLiveMatchContext();
+  const [isOffline, setIsOffline] = React.useState<boolean>(() =>
+    typeof navigator !== "undefined" ? !navigator.onLine : false,
+  );
+  const storageKey = `krikbuzz_offline_scorecard_${matchId}`;
+  const [cached, setCached] = React.useState<CachedScorecardSnapshot | null>(null);
+
+  React.useEffect(() => {
+    const onOffline = () => setIsOffline(true);
+    const onOnline = () => setIsOffline(false);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, []);
+
+  React.useEffect(() => {
+    let active = true;
+    if (match) {
+      const snap: CachedScorecardSnapshot = {
+        savedAt: new Date().toISOString(),
+        match,
+      };
+      try {
+        window.localStorage.setItem(storageKey, JSON.stringify(snap));
+      } catch {
+        // Ignore storage quota errors.
+      }
+      queueMicrotask(() => {
+        if (active) setCached(snap);
+      });
+    } else {
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw) as CachedScorecardSnapshot;
+          queueMicrotask(() => {
+            if (active) setCached(parsed);
+          });
+        }
+      } catch {
+        // Ignore malformed cache.
+      }
+    }
+    return () => {
+      active = false;
+    };
+  }, [match, storageKey]);
+
+  if (match) {
+    return (
+      <div className="space-y-3">
+        {isOffline && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning-surface px-3 py-2 text-xs text-warning"
+          >
+            <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              Offline: showing cached scorecard
+              {cached?.savedAt ? ` (last updated ${cached.savedAt.slice(11, 16)} UTC)` : ""}.
+            </span>
+          </div>
+        )}
+        <ScorecardView match={match} />
+      </div>
+    );
+  }
+
+  if (cached) {
+    return (
+      <div className="space-y-3">
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-warning/40 bg-warning-surface px-3 py-2 text-xs text-warning"
+        >
+          <WifiOff className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Offline snapshot: last updated {cached.savedAt.slice(11, 16)} UTC. Data will refresh
+            when you reconnect.
+          </span>
+        </div>
+        <ScorecardView match={cached.match} />
+      </div>
+    );
+  }
+
+  if (isLoading) return <MatchSectionSkeleton rows={6} />;
+  return (
+    <div
+      role="status"
+      className="rounded-lg border border-border bg-card p-6 text-center text-sm text-secondary-foreground"
+    >
+      No cached scorecard is available offline for this match yet. Open it while online once to
+      save it for offline viewing.
+    </div>
+  );
 }
 
 export function CommentaryClient() {

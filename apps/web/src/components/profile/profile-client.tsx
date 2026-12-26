@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppIcon, CricketIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FanAvatar } from "@/components/ui/fan-avatar";
+import { NotificationPreferences } from "@/components/profile/notification-preferences";
 import { useAuth } from "@/providers/auth-provider";
 
 export function ProfileClient() {
@@ -12,24 +13,27 @@ export function ProfileClient() {
 
   if (!isAuthenticated || !user) {
     return (
-      <div className="mx-auto max-w-xl rounded-lg border border-border bg-card p-8 text-center">
-        <span className="mx-auto inline-flex size-12 items-center justify-center rounded-full border border-border bg-surface-secondary text-secondary-foreground">
-          <AppIcon name="user" size={24} />
-        </span>
-        <h1 className="mt-4 font-score text-3xl font-bold tracking-wide text-foreground">
-          Your Profile
-        </h1>
-        <p className="mt-2 text-sm text-secondary-foreground">
-          Sign in to view your account details, prediction history, and match activity.
-        </p>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Button asChild className="bg-primary text-primary-foreground hover:bg-primary-hover">
-            <Link href="/login">Sign in</Link>
-          </Button>
-          <Button asChild variant="outline">
-            <Link href="/signup">Create account</Link>
-          </Button>
+      <div className="mx-auto max-w-xl space-y-6">
+        <div className="rounded-lg border border-border bg-card p-8 text-center">
+          <span className="mx-auto inline-flex size-12 items-center justify-center rounded-full border border-border bg-surface-secondary text-secondary-foreground">
+            <AppIcon name="user" size={24} />
+          </span>
+          <h1 className="mt-4 font-score text-3xl font-bold tracking-wide text-foreground">
+            Your Profile
+          </h1>
+          <p className="mt-2 text-sm text-secondary-foreground">
+            Sign in to view your account details, prediction history, and match activity.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Button asChild className="bg-primary text-primary-foreground hover:bg-primary-hover">
+              <Link href="/login">Sign in</Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/signup">Create account</Link>
+            </Button>
+          </div>
         </div>
+        <NotificationPreferences matchId="demo" />
       </div>
     );
   }
@@ -136,6 +140,7 @@ export function ProfileClient() {
           </Link>
         </div>
       </section>
+      <NotificationPreferences matchId="demo" />
     </div>
   );
 }

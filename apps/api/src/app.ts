@@ -36,6 +36,10 @@ import {
 import { ChatRateLimiter } from "./modules/chat/rate-limiter.js";
 import type { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
 import { deriveInningsScore } from "./modules/matches/scoring.js";
+import {
+  pushSubscriptionSchema,
+  WicketPushService,
+} from "./modules/notifications/push-service.js";
 import type { RealtimeEventBus } from "./modules/realtime/event-bus.js";
 import { InMemoryRepository, DuplicateError, NotFoundError } from "./repositories/memory.js";
 import type { KrikbuzzRepository } from "./repositories/types.js";
@@ -50,12 +54,19 @@ export interface AppDependencies {
   hub?: MatchWebSocketHub;
   eventBus?: RealtimeEventBus;
   cricketData?: CricketDataService;
+  pushService?: WicketPushService;
   onSimulate?: (matchId: string, count: number) => Promise<number[]>;
 }
 
 export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {}): Express {
   const app = express();
   const repo = deps.repo ?? new InMemoryRepository();
+  const pushService =
+    deps.pushService ??
+    new WicketPushService(logger, {
+      vapidPublicKey: process.env.VAPID_PUBLIC_KEY,
+      vapidPrivateKey: process.env.VAPID_PRIVATE_KEY,
+    });
   const ai = deps.ai ?? new UnavailableAiProvider(env.ALLOW_DEV_MODERATION_FALLBACK);
   const chatLimiter = new ChatRateLimiter(5, 10_000);
   const reactionLimiter = new ChatRateLimiter(20, 10_000);
@@ -935,6 +946,40 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       res.status(202).json({ matchId, generatedSeqs: [ball.seq] });
     },
   );
+
+  // Optional Web Push subscription endpoints (never expose VAPID private keys).
+  app.get("/api/push/status", requireAuth, (req: AuthenticatedRequest, res) => {
+    const matchId = typeof req.query.matchId === "string" ? req.query.matchId : undefined;
+    res.json(pushService.getPublicStatus(req.user?.sub, matchId));
+  });
+
+  app.post("/api/push/subscribe", requireAuth, (req: AuthenticatedRequest, res) => {
+    const parsed = pushSubscriptionSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid Web Push subscription payload." },
+      });
+      return;
+    }
+    const stored = pushService.subscribe(req.user!.sub, parsed.data);
+    res.status(201).json({
+      subscription: { matchId: stored.matchId, createdAt: stored.createdAt },
+      configured: pushService.isConfigured(),
+    });
+  });
+
+  app.delete("/api/push/unsubscribe", requireAuth, (req: AuthenticatedRequest, res) => {
+    const parsed = z
+      .object({
+        endpoint: z.string().optional(),
+        matchId: z.string().optional(),
+      })
+      .safeParse(req.body ?? {});
+    const endpoint = parsed.success ? parsed.data.endpoint : undefined;
+    const matchId = parsed.success ? parsed.data.matchId : undefined;
+    const removed = pushService.unsubscribe(req.user!.sub, endpoint, matchId);
+    res.json({ removed });
+  });
 
   app.use(notFoundHandler);
   app.use(createErrorHandler(logger));

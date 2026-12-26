@@ -1,12 +1,32 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createDatabaseClient, sql } from "@krikbuzz/database";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DuplicateError, NotFoundError } from "./repositories/memory.js";
 import { DrizzleRepository } from "./repositories/postgres.js";
 
-const TEST_DB_URL = process.env.TEST_DATABASE_URL;
-const DEV_DB_URL = process.env.DATABASE_URL;
+function readEnvDatabaseUrl(): string | undefined {
+  if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
+  const candidates = [
+    path.resolve(process.cwd(), ".env"),
+    path.resolve(process.cwd(), "../../.env"),
+  ];
+  for (const file of candidates) {
+    if (!fs.existsSync(file)) continue;
+    for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed.startsWith("DATABASE_URL=")) {
+        return trimmed.slice("DATABASE_URL=".length).trim();
+      }
+    }
+  }
+  return undefined;
+}
 
-function isSameDatabaseTarget(a?: string, b?: string): boolean {
+const TEST_DB_URL = process.env.TEST_DATABASE_URL;
+const DEV_DB_URL = readEnvDatabaseUrl();
+
+export function isSameDatabaseTarget(a?: string, b?: string): boolean {
   if (!a || !b) return false;
   try {
     const ua = new URL(a);
@@ -17,10 +37,27 @@ function isSameDatabaseTarget(a?: string, b?: string): boolean {
   }
 }
 
-const safeToRunDestructive =
-  Boolean(TEST_DB_URL) &&
-  (process.env.ALLOW_DESTRUCTIVE_TEST_DB === "true" || !isSameDatabaseTarget(TEST_DB_URL, DEV_DB_URL));
-const describeWithDb = safeToRunDestructive ? describe : describe.skip;
+export function isIsolatedTestDatabaseName(url?: string): boolean {
+  if (!url) return false;
+  try {
+    const dbName = new URL(url).pathname.replace(/^\/+/, "");
+    return /(^|_)integration_test($|_)|(^|_)test($|_)/.test(dbName);
+  } catch {
+    return false;
+  }
+}
+
+if (
+  TEST_DB_URL &&
+  process.env.ALLOW_DESTRUCTIVE_TEST_DB !== "true" &&
+  (isSameDatabaseTarget(TEST_DB_URL, DEV_DB_URL) || !isIsolatedTestDatabaseName(TEST_DB_URL))
+) {
+  throw new Error(
+    "Refusing to run destructive PostgreSQL integration tests: TEST_DATABASE_URL must point to a dedicated disposable test database distinct from DATABASE_URL (for example krikbuzz_integration_test).",
+  );
+}
+
+const describeWithDb = TEST_DB_URL ? describe : describe.skip;
 
 describeWithDb("DrizzleRepository PostgreSQL persistence", () => {
   let repo: DrizzleRepository;

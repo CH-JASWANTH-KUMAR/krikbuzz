@@ -1,7 +1,55 @@
 "use client";
 
 import * as React from "react";
-import { AlertCircle, CheckCircle2, Loader2, Send, Sparkles } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Mic,
+  MicOff,
+  Send,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  0?: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error?: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 import { FadeContent } from "@/components/react-bits/fade-content";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -147,7 +195,89 @@ export function AskMatchPanel({
   const [question, setQuestion] = React.useState("");
   const [entries, setEntries] = React.useState<QaEntry[]>([]);
   const [loading, setLoading] = React.useState(false);
+  const [isListening, setIsListening] = React.useState(false);
+  const [voiceError, setVoiceError] = React.useState<string | null>(null);
+  const [speakingId, setSpeakingId] = React.useState<string | null>(null);
+  const recognitionRef = React.useRef<SpeechRecognitionLike | null>(null);
   const nextIdRef = React.useRef(1);
+  const speechSupported =
+    typeof window !== "undefined" && Boolean(getSpeechRecognitionCtor());
+  const ttsSupported =
+    typeof window !== "undefined" && "speechSynthesis" in window;
+
+  React.useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const toggleVoiceInput = () => {
+    setVoiceError(null);
+    if (isListening) {
+      recognitionRef.current?.stop();
+      setIsListening(false);
+      return;
+    }
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setVoiceError("Voice recognition is not supported in this browser. Please type your question.");
+      return;
+    }
+    try {
+      const recognition = new Ctor();
+      recognition.lang = "en-US";
+      recognition.interimResults = false;
+      recognition.maxAlternatives = 1;
+      recognition.onresult = (event) => {
+        const first = event.results?.[0]?.[0]?.transcript?.trim();
+        if (first) {
+          setQuestion((prev) => (prev.trim() ? `${prev.trim()} ${first}` : first));
+        } else {
+          setVoiceError("No speech detected. Please try again.");
+        }
+      };
+      recognition.onerror = (event) => {
+        const code = event.error ?? "unknown";
+        if (code === "not-allowed" || code === "service-not-allowed") {
+          setVoiceError("Microphone permission denied. Allow access to use voice questions.");
+        } else if (code === "no-speech") {
+          setVoiceError("No speech detected. Please try again.");
+        } else if (code === "network") {
+          setVoiceError("Voice recognition network error. You can type your question instead.");
+        } else {
+          setVoiceError("Could not capture voice input. Please try typing.");
+        }
+        setIsListening(false);
+      };
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+      recognitionRef.current = recognition;
+      setIsListening(true);
+      recognition.start();
+    } catch {
+      setIsListening(false);
+      setVoiceError("Unable to start microphone input.");
+    }
+  };
+
+  const toggleSpeak = (entryId: string, text: string) => {
+    if (!ttsSupported) return;
+    if (speakingId === entryId) {
+      window.speechSynthesis.cancel();
+      setSpeakingId(null);
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.onend = () => setSpeakingId(null);
+    utterance.onerror = () => setSpeakingId(null);
+    setSpeakingId(entryId);
+    window.speechSynthesis.speak(utterance);
+  };
 
   const isProviderWithoutBbb =
     match.id !== "demo" && !match.isSampleData && match.recentBalls.length === 0;
@@ -310,11 +440,35 @@ export function AskMatchPanel({
                       </p>
                     ) : null}
                     <p className="leading-relaxed">{entry.answer}</p>
-                    {entry.statHighlight && (
-                      <span className="mt-2 inline-block rounded-sm border border-border bg-card px-2 py-0.5 text-xs font-semibold text-foreground tabular-stats">
-                        {entry.statHighlight}
-                      </span>
-                    )}
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {entry.statHighlight && (
+                        <span className="inline-block rounded-sm border border-border bg-card px-2 py-0.5 text-xs font-semibold text-foreground tabular-stats">
+                          {entry.statHighlight}
+                        </span>
+                      )}
+                      {ttsSupported && (
+                        <button
+                          type="button"
+                          onClick={() => toggleSpeak(entry.id, entry.answer)}
+                          aria-label={
+                            speakingId === entry.id ? "Stop reading answer" : "Read answer aloud"
+                          }
+                          className="inline-flex items-center gap-1 rounded-sm border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-secondary-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          {speakingId === entry.id ? (
+                            <>
+                              <VolumeX className="size-3" aria-hidden="true" />
+                              Stop
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="size-3" aria-hidden="true" />
+                              Read aloud
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}
@@ -322,34 +476,69 @@ export function AskMatchPanel({
           )}
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submitQuestion(question);
-          }}
-          className="flex items-center gap-2 border-t border-border bg-surface-secondary p-3"
-        >
-          <Input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder="Ask about this match…"
-            aria-label="Ask the Match question"
-            className="h-10 border-input bg-background text-sm text-foreground placeholder:text-muted-foreground"
-          />
-          <Button
-            type="submit"
-            size="icon"
-            disabled={!question.trim() || loading}
-            className="size-10 shrink-0 bg-primary text-primary-foreground hover:bg-primary-hover"
-            aria-label="Submit question"
+        <div className="border-t border-border bg-surface-secondary p-3">
+          {(voiceError || isListening) && (
+            <p
+              role="status"
+              aria-live="polite"
+              className={
+                voiceError
+                  ? "mb-2 text-xs text-warning"
+                  : "mb-2 flex items-center gap-1.5 text-xs text-danger"
+              }
+            >
+              {isListening && (
+                <span className="size-2 rounded-full bg-danger animate-live-dot" aria-hidden="true" />
+              )}
+              {voiceError ?? "Listening... speak your question about this match."}
+            </p>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submitQuestion(question);
+            }}
+            className="flex items-center gap-2"
           >
-            {loading ? (
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Send className="size-4" aria-hidden="true" />
+            <Input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder="Ask about this match..."
+              aria-label="Ask the Match question"
+              className="h-10 border-input bg-background text-sm text-foreground placeholder:text-muted-foreground"
+            />
+            {speechSupported && (
+              <Button
+                type="button"
+                variant={isListening ? "destructive" : "outline"}
+                size="icon"
+                onClick={toggleVoiceInput}
+                aria-pressed={isListening}
+                aria-label={isListening ? "Stop voice input" : "Ask with voice"}
+                className="size-10 shrink-0"
+              >
+                {isListening ? (
+                  <MicOff className="size-4" aria-hidden="true" />
+                ) : (
+                  <Mic className="size-4" aria-hidden="true" />
+                )}
+              </Button>
             )}
-          </Button>
-        </form>
+            <Button
+              type="submit"
+              size="icon"
+              disabled={!question.trim() || loading}
+              className="size-10 shrink-0 bg-primary text-primary-foreground hover:bg-primary-hover"
+              aria-label="Submit question"
+            >
+              {loading ? (
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Send className="size-4" aria-hidden="true" />
+              )}
+            </Button>
+          </form>
+        </div>
       </section>
     </FadeContent>
   );

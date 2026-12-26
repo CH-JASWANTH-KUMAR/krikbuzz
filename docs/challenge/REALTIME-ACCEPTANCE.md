@@ -131,3 +131,32 @@ Executed against live `http://localhost:3000` (Web) + `http://localhost:4000` (A
   - `apps/web`: 12 files, **27/27 PASS**
 - `pnpm build`: **PASS** (exit `0`, Next.js 16 production build)
 - **Capacity note:** Staging infrastructure for 100,000 distributed clients is not available locally; **100,000 concurrent WebSocket capacity remains unproven** until executed on multi-node staging.
+
+## Final Challenge Completion Matrix
+
+| Requirement | Status | Verification Evidence |
+| --- | --- | --- |
+| **M1** Auth & RBAC (`signup`, `login`, JWT, `fan`/`admin`) | **Verified** | `api-integration.test.ts`, `fan-zone-auth.test.ts` |
+| **M2** Continuous Demo Simulator & Persisted Delivery History | **Verified** | `batting-state.test.ts`, `postgres-integration.test.ts` (isolated `krikbuzz_integration_test`) |
+| **M3** 50-Client WS Fan-Out & Reconnect Replay | **Verified** | `phase8-integration.test.ts` (`clients=50 balls=6 deliveries=300 avgMs=16.81`), `hub-backpressure.test.ts` |
+| **M4** Two-Account Predictions (Locking, 10/3/0, Leaderboard, Cycles) | **Verified** | `predictions-m4-pg.test.ts` (real PostgreSQL, 3 fan accounts exercising 10/3/0, 401/400/409, tie order, cycle 2 isolation) |
+| **M5** Persistent Moderated Fan Zone Chat + Ephemeral Reactions | **Verified (API/PG/Redis)** | `fan-zone-pg-redis.test.ts`, `fan-zone-auth.test.ts` (`5/10s` chat, `20/10s` reactions); interactive 2-browser UI login skipped to avoid polluting dev DB |
+| **M6** Grounded Ask Match, Batch Commentary & Moderation | **Verified (Mocked + Smoke)** | `ask-match.test.ts`, `batch-commentary.test.ts`, `batch-queue.test.ts`, `redis-quota-runtime.test.ts`; `GEMINI_COMMENTARY_ENABLED=false` default |
+| **M7** Product Quality, Responsive UI, Brand, Copy, A11y | **Verified** | 35-check Playwright matrix (`0` overflows/errors), `team-identity.test.tsx`, `copy-integrity.test.ts`, `krikbuzz-og.png` |
+| **G1** Multi-Instance Redis Pub/Sub | **Verified** | `redis-pubsub-integration.test.ts`, `fan-zone-pg-redis.test.ts` |
+| **G2** AI Innings Summary (3 Highlights) | **Verified** | Existing innings-summary API & tests |
+| **Bonus 1** Web Push Notifications for Wickets | **Implemented & Unit/UI Verified** | `push-service.ts` + `push-service.test.ts` (dedupe per `(matchId, seq)`, `410` prune), `GET/POST/DELETE /api/push/*`, `/sw.js` push handler, `NotificationPreferences` on `/profile`; real background delivery requires production `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` |
+| **Bonus 2** Real Offline PWA Scorecard | **Verified** | `/sw.js` (`200 OK`, versioned app-shell & public scorecard cache, excludes auth/admin/push), `ScorecardClient` `localStorage` cache + offline/stale banner tested via Playwright `set_offline(True)` |
+| **Bonus 3** Voice Ask the Match | **Verified** | `AskMatchPanel` `SpeechRecognition` mic input (editable transcript, error fallbacks) + user-triggered `speechSynthesis` playback; unit-tested with mocked speech API in `ask-match-panel.test.tsx` |
+| **Scale** 100k Concurrent WebSockets | **Prepared (Unproven)** | `load-tests/` (`ws-fanout.js`, `ws-reconnect.js`, `api-load.js`, `run-staging.sh`); requires multi-node staging |
+
+### Final Full Suite Validation (`b88e481` → current)
+
+- `pnpm typecheck`: **PASS** (exit `0`, all 4 packages)
+- `pnpm lint` (`--max-warnings=0`): **PASS** (exit `0`, all 4 packages)
+- `pnpm test` (**35 test files, 116/116 tests PASSED** against isolated `krikbuzz_integration_test` + real Redis):
+  - `packages/database`: 1 file, **6/6 PASS**
+  - `packages/shared`: 1 file, **8/8 PASS**
+  - `apps/api`: 21 files, **74/74 PASS**
+  - `apps/web`: 12 files, **28/28 PASS**
+- `pnpm build`: **PASS** (exit `0`, Next.js 16 production build)

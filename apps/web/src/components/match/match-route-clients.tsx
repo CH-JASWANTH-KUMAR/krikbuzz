@@ -128,7 +128,13 @@ export function ScorecardClient() {
 export function CommentaryClient() {
   const { match, isLoading } = useLiveMatchContext();
   if (isLoading || !match) return <MatchSectionSkeleton rows={6} />;
-  return <CommentaryFeed balls={match.recentBalls} />;
+  return (
+    <CommentaryFeed
+      balls={match.recentBalls}
+      matchId={match.id}
+      matchTitle={`${match.teamA.name} vs ${match.teamB.name}`}
+    />
+  );
 }
 
 export function PredictionsClient({ compact = false }: { compact?: boolean } = {}) {

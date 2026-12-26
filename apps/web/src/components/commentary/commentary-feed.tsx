@@ -1,8 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { ArrowUp, Radio } from "lucide-react";
+import { ArrowUp, Radio, Share2 } from "lucide-react";
 import { BallPill } from "@/components/match/ball-pill";
+import { ShareMomentDialog } from "@/components/match/share-moment-dialog";
 import { FadeContent } from "@/components/react-bits/fade-content";
 import { EmptyState } from "@/components/states/view-states";
 import { Button } from "@/components/ui/button";
@@ -43,13 +44,18 @@ export function CommentaryFeed({
   balls,
   limit,
   compact = false,
+  matchId = "demo",
+  matchTitle = "Krikbuzz Live Match",
 }: {
   balls: BallRecord[];
   limit?: number;
   compact?: boolean;
+  matchId?: string;
+  matchTitle?: string;
 }) {
   const [filter, setFilter] = React.useState<FilterMode>("all");
   const [showJumpToLatest, setShowJumpToLatest] = React.useState(false);
+  const [shareBall, setShareBall] = React.useState<BallRecord | null>(null);
   const topRef = React.useRef<HTMLDivElement | null>(null);
 
   React.useEffect(() => {
@@ -218,8 +224,19 @@ export function CommentaryFeed({
                             NO BALL
                           </span>
                         )}
-                        <span className="ml-auto text-[10px] text-text-subtle tabular-stats">
-                          #{ball.seq}
+                        <span className="ml-auto inline-flex items-center gap-2 text-[10px] text-text-subtle tabular-stats">
+                          {(ball.isWicket || ball.isBoundary) && (
+                            <button
+                              type="button"
+                              onClick={() => setShareBall(ball)}
+                              aria-label={`Share ball ${ball.seq}`}
+                              className="inline-flex items-center gap-1 rounded border border-border bg-surface-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <Share2 className="size-2.5" aria-hidden="true" />
+                              Share
+                            </button>
+                          )}
+                          <span>#{ball.seq}</span>
                         </span>
                       </div>
                       <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -245,6 +262,14 @@ export function CommentaryFeed({
             Jump to latest
           </Button>
         </div>
+      )}
+      {shareBall && (
+        <ShareMomentDialog
+          matchId={matchId}
+          matchTitle={matchTitle}
+          ball={shareBall}
+          onClose={() => setShareBall(null)}
+        />
       )}
       </div>
     </FadeContent>

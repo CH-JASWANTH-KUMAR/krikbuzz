@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AppIcon } from "@/components/icons";
 import { ProviderMatchCard, formatShortSync } from "@/components/match/provider-match-card";
@@ -70,6 +71,7 @@ export function MatchesClient() {
   );
   const [selectedCompetition, setSelectedCompetition] = React.useState<string>("all");
   const [page, setPage] = React.useState(1);
+  const [isAgeStale, setIsAgeStale] = React.useState(false);
 
   const syncUrlParams = React.useCallback(
     (next: { status?: string; format?: string; q?: string }) => {
@@ -100,6 +102,21 @@ export function MatchesClient() {
     () => rawMatches.filter((m) => m.source === "provider_live"),
     [rawMatches],
   );
+  const providerStatus = matchesQuery.data?.providerStatus ?? null;
+  const lastSyncIso =
+    matchesQuery.data?.lastSyncedAt ??
+    providerStatus?.lastSuccessfulSyncAt ??
+    providerMatches.find((m) => m.lastSyncedAt)?.lastSyncedAt ??
+    null;
+
+  React.useEffect(() => {
+    if (!lastSyncIso) {
+      queueMicrotask(() => setIsAgeStale(false));
+      return;
+    }
+    const staleByAge = Date.now() - Date.parse(lastSyncIso) > 6 * 60 * 60 * 1000;
+    queueMicrotask(() => setIsAgeStale(staleByAge));
+  }, [lastSyncIso]);
 
   if (matchesQuery.isLoading) {
     return (
@@ -159,10 +176,9 @@ export function MatchesClient() {
     grouped.set(key, list);
   }
 
-  const latestSyncLabel = formatShortSync(
-    matchesQuery.data?.lastSyncedAt ??
-      providerMatches.find((m) => m.lastSyncedAt)?.lastSyncedAt ??
-      null,
+  const latestSyncLabel = formatShortSync(lastSyncIso);
+  const isProviderStale = Boolean(
+    providerStatus?.quotaExhausted || providerStatus?.lastError || isAgeStale,
   );
 
   return (
@@ -173,16 +189,77 @@ export function MatchesClient() {
             Matches
           </h1>
           <p className="mt-1 text-sm text-secondary-foreground">
-            Browse all synced live, upcoming, and completed fixtures by format and competition.
+            Real fixtures synced from CricketData.org across live, upcoming, and completed matches.
           </p>
         </div>
         {latestSyncLabel && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-stats">
             <AppIcon name="clock" size={13} />
-            Last updated {latestSyncLabel}
+            Last synced {latestSyncLabel}
           </span>
         )}
       </div>
+
+      {/* Restrained provider status & data-source transparency banner */}
+      <section
+        aria-label="Provider data status"
+        className="flex flex-col gap-3 rounded-lg border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-foreground">
+              Real provider data · CricketData.org
+            </span>
+            <span
+              className={cn(
+                "rounded-sm border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide",
+                providerStatus?.quotaExhausted
+                  ? "border-warning/40 bg-warning-surface text-warning"
+                  : isProviderStale
+                    ? "border-border bg-surface-secondary text-muted-foreground"
+                    : lastSyncIso
+                      ? "border-border bg-surface-selected text-foreground"
+                      : "border-border bg-surface-secondary text-muted-foreground",
+              )}
+            >
+              {providerStatus?.quotaExhausted
+                ? "Quota protected · Stale"
+                : isProviderStale
+                  ? "Stale snapshot"
+                  : lastSyncIso
+                    ? "Synced"
+                    : "Sync pending"}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {totalLiveCount === 0
+              ? providerMatches.length === 0
+                ? "No CricketData fixtures have been synced yet. Scheduled polling is kept conservative to protect the 100 hits/day free tier."
+                : "No live real-world matches are currently in progress. Cached fixtures and scores remain available below."
+              : `${totalLiveCount} live match${totalLiveCount === 1 ? "" : "es"} in the latest snapshot. Free-tier scores may lag real time by a few minutes.`}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {totalLiveCount === 0 && totalUpcomingCount > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="text-xs"
+              onClick={() => {
+                setStatusFilter("upcoming");
+                setPage(1);
+                syncUrlParams({ status: "upcoming" });
+              }}
+            >
+              Upcoming ({totalUpcomingCount})
+            </Button>
+          )}
+          <Button asChild size="sm" variant="secondary" className="text-xs">
+            <Link href="/matches/demo">Open Demo Centre (Simulation)</Link>
+          </Button>
+        </div>
+      </section>
 
       {/* Image-based format selector */}
       <section aria-label="Filter by cricket format" className="grid grid-cols-2 gap-3 lg:grid-cols-4">

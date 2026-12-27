@@ -1,9 +1,18 @@
+import { randomUUID } from "node:crypto";
 import type { AppLogger } from "../../../utils/logger.js";
 import type { CricketDataService } from "../services/cricket-data.service.js";
 
+/**
+ * Single adaptive, quota-paced CricketData scheduler.
+ * - Acquires a shared Redis lease so only one API instance polls at a time.
+ * - Prioritizes active live match updates before upcoming fixture discovery.
+ * - Recalculates its next delay dynamically from remaining rolling 24h budget.
+ */
 export class CricketDataScheduler {
   private liveTimer: NodeJS.Timeout | null = null;
   private upcomingTimer: NodeJS.Timeout | null = null;
+  private stopped = false;
+  private readonly holderId = randomUUID();
 
   constructor(
     private readonly service: CricketDataService,
@@ -25,47 +34,81 @@ export class CricketDataScheduler {
       return;
     }
 
+    this.stopped = false;
     this.logger.info(
       { liveMs: this.intervals.liveMs, upcomingMs: this.intervals.upcomingMs },
-      "Starting conservative CricketData polling scheduler",
+      "Starting adaptive quota-paced CricketData scheduler",
     );
 
-    // Initial sync: currentMatches + upcoming fixtures (conservative cap of 2 pages).
-    void this.service
-      .syncCurrentMatches(false)
-      .then(() => this.service.syncUpcomingMatches(false))
-      .catch((err: unknown) => {
-        this.logger.warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          "Initial CricketData fixture sync failed",
-        );
-      });
+    // Bounded initial sync: live discovery first, then upcoming fixtures.
+    void this.runWithLock("initial", 60_000, async () => {
+      await this.service.syncCurrentMatches(false);
+      await this.service.syncUpcomingMatches(false);
+    }).finally(() => {
+      void this.scheduleNextLive();
+      void this.scheduleNextUpcoming();
+    });
+  }
 
-    this.liveTimer = setInterval(() => {
-      void this.service.syncCurrentMatches(false).catch((err: unknown) => {
-        this.logger.warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          "Scheduled CricketData currentMatches sync failed",
-        );
+  private async runWithLock(
+    kind: string,
+    ttlMs: number,
+    fn: () => Promise<void>,
+  ): Promise<void> {
+    if (this.stopped) return;
+    const acquired = await this.service.acquireSchedulerLock(this.holderId, ttlMs);
+    if (!acquired) {
+      this.logger.debug({ kind }, "Skipping CricketData sync — scheduler lock held by another instance");
+      return;
+    }
+    try {
+      await fn();
+    } catch (err: unknown) {
+      this.logger.warn(
+        { kind, err: err instanceof Error ? err.message : String(err) },
+        "Scheduled CricketData sync failed — retaining cached fixtures",
+      );
+    }
+  }
+
+  private async scheduleNextLive(): Promise<void> {
+    if (this.stopped) return;
+    const delayMs = await this.service
+      .getNextPacedDelayMs("live")
+      .catch(() => this.intervals.liveMs);
+    if (this.stopped) return;
+    this.liveTimer = setTimeout(() => {
+      void this.runWithLock("live", Math.max(60_000, delayMs), async () => {
+        await this.service.syncCurrentMatches(false);
+      }).finally(() => {
+        void this.scheduleNextLive();
       });
-    }, this.intervals.liveMs);
+    }, delayMs);
     this.liveTimer.unref();
+  }
 
-    this.upcomingTimer = setInterval(() => {
-      void this.service.syncUpcomingMatches(false).catch((err: unknown) => {
-        this.logger.warn(
-          { err: err instanceof Error ? err.message : String(err) },
-          "Scheduled CricketData upcomingMatches sync failed",
-        );
+  private async scheduleNextUpcoming(): Promise<void> {
+    if (this.stopped) return;
+    const delayMs = await this.service
+      .getNextPacedDelayMs("upcoming")
+      .catch(() => this.intervals.upcomingMs);
+    if (this.stopped) return;
+    this.upcomingTimer = setTimeout(() => {
+      void this.runWithLock("upcoming", Math.max(120_000, delayMs), async () => {
+        await this.service.syncUpcomingMatches(false);
+      }).finally(() => {
+        void this.scheduleNextUpcoming();
       });
-    }, this.intervals.upcomingMs);
+    }, delayMs);
     this.upcomingTimer.unref();
   }
 
   stop(): void {
-    if (this.liveTimer) clearInterval(this.liveTimer);
-    if (this.upcomingTimer) clearInterval(this.upcomingTimer);
+    this.stopped = true;
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    if (this.upcomingTimer) clearTimeout(this.upcomingTimer);
     this.liveTimer = null;
     this.upcomingTimer = null;
+    void this.service.releaseSchedulerLock(this.holderId).catch(() => {});
   }
 }

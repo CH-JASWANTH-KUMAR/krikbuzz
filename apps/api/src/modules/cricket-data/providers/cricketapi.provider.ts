@@ -146,7 +146,7 @@ export class CricketDataOrgProvider implements CricketDataProvider {
   private async fetchPagedMatches(
     endpoint: "/currentMatches" | "/matches",
     maxPages: number,
-    onBeforePage?: () => void,
+    onBeforePage?: () => void | Promise<void>,
   ): Promise<ProviderResult<NormalizedMatchSummary[]>> {
     const byId = new Map<string, NormalizedMatchSummary>();
     const seenOffsets = new Set<number>();
@@ -164,7 +164,7 @@ export class CricketDataOrgProvider implements CricketDataProvider {
         break;
       }
       seenOffsets.add(offset);
-      onBeforePage?.();
+      await onBeforePage?.();
 
       const res = await this.request(endpoint, { offset: String(offset) });
       pagesRequested += 1;
@@ -219,11 +219,15 @@ export class CricketDataOrgProvider implements CricketDataProvider {
     };
   }
 
-  async getLiveMatches(onBeforePage?: () => void): Promise<ProviderResult<NormalizedMatchSummary[]>> {
+  async getLiveMatches(
+    onBeforePage?: () => void | Promise<void>,
+  ): Promise<ProviderResult<NormalizedMatchSummary[]>> {
     return this.fetchPagedMatches("/currentMatches", 10, onBeforePage);
   }
 
-  async getUpcomingMatches(onBeforePage?: () => void): Promise<ProviderResult<NormalizedMatchSummary[]>> {
+  async getUpcomingMatches(
+    onBeforePage?: () => void | Promise<void>,
+  ): Promise<ProviderResult<NormalizedMatchSummary[]>> {
     // Cap /matches at 2 pages by default because totalRows can exceed 17,000 fixtures.
     const paged = await this.fetchPagedMatches("/matches", 2, onBeforePage);
     return {

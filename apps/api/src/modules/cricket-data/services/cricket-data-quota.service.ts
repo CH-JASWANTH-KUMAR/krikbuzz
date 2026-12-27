@@ -14,6 +14,9 @@ export interface QuotaStatusSnapshot {
   backoffUntil: string | null;
   lastSuccessAt: string | null;
   lastError: string | null;
+  rollingWindowHours?: number;
+  reserveProtecting?: boolean;
+  sharedRedis?: boolean;
 }
 
 export class CricketDataQuotaService {

@@ -9,6 +9,10 @@ import type { CricketDataProvider } from "../providers/cricket-data.provider.js"
 import type { CricketDataCacheService } from "./cricket-data-cache.service.js";
 import type { CricketDataQuotaService, QuotaStatusSnapshot } from "./cricket-data-quota.service.js";
 import type { CricketDataSyncService, SyncSummary } from "./cricket-data-sync.service.js";
+import {
+  computePacedIntervalMs,
+  type RedisCricketQuotaStore,
+} from "./redis-cricket-quota.store.js";
 
 export interface LastSyncDiagnostics {
   lastSyncStartedAt: string | null;
@@ -89,8 +93,59 @@ export class CricketDataService {
       liveRefreshMs: number;
       upcomingRefreshMs: number;
       recentRefreshMs: number;
+      sharedQuota?: RedisCricketQuotaStore;
     },
   ) {}
+
+  private async reserveQuota(cost: number): Promise<{ allowed: boolean; reason?: string }> {
+    if (this.config.sharedQuota) {
+      return this.config.sharedQuota.tryReserve(cost);
+    }
+    const allowance = this.quota.canRequest(cost);
+    if (allowance.allowed) this.quota.recordAttempt(cost);
+    return allowance;
+  }
+
+  private async recordQuotaSuccess(quota?: { hitsToday?: number; hitsLimit?: number }): Promise<void> {
+    this.quota.recordSuccess(quota);
+    if (this.config.sharedQuota) {
+      await this.config.sharedQuota.recordSuccess(quota);
+    }
+  }
+
+  private async recordQuotaFailure(safeMessage: string): Promise<void> {
+    const isRateLimit = /429|quota|rate limit|hits|limit/i.test(safeMessage);
+    this.quota.recordFailure(safeMessage);
+    if (this.config.sharedQuota) {
+      await this.config.sharedQuota.recordFailure(safeMessage, isRateLimit);
+    }
+  }
+
+  async getNextPacedDelayMs(kind: "live" | "upcoming"): Promise<number> {
+    const snap = this.config.sharedQuota
+      ? await this.config.sharedQuota.getStatus()
+      : this.quota.getStatus();
+    const minIntervalMs =
+      kind === "live" ? this.config.liveRefreshMs : this.config.upcomingRefreshMs;
+    const estimatedCostPerSync =
+      kind === "live" ? Math.max(1, this.lastSync.pagesRequested || 2) : 2;
+    return computePacedIntervalMs({
+      remainingBudget: snap.estimatedRemaining,
+      usableDailyLimit: snap.usableDailyLimit,
+      estimatedCostPerSync,
+      minIntervalMs,
+    });
+  }
+
+  async acquireSchedulerLock(holderId: string, ttlMs: number): Promise<boolean> {
+    if (!this.config.sharedQuota) return true;
+    return this.config.sharedQuota.acquireSchedulerLock(holderId, ttlMs);
+  }
+
+  async releaseSchedulerLock(holderId: string): Promise<void> {
+    if (!this.config.sharedQuota) return;
+    await this.config.sharedQuota.releaseSchedulerLock(holderId);
+  }
 
   private async fetchWithCacheAndQuota<T>(
     cacheKey: string,
@@ -115,34 +170,35 @@ export class CricketDataService {
       }
     }
 
-    const allowance = this.quota.canRequest(cost);
-    if (!allowance.allowed) {
-      const stale = this.cache.getStale<T>(cacheKey);
-      if (stale) {
-        return {
-          data: stale.value,
-          meta: {
-            provider: this.provider.name,
-            endpoint: cacheKey,
-            fetchedAt: stale.fetchedAt,
-            fromCache: true,
-            stale: true,
-          },
-        };
+    if (cost > 0) {
+      const allowance = await this.reserveQuota(cost);
+      if (!allowance.allowed) {
+        const stale = this.cache.getStale<T>(cacheKey);
+        if (stale) {
+          return {
+            data: stale.value,
+            meta: {
+              provider: this.provider.name,
+              endpoint: cacheKey,
+              fetchedAt: stale.fetchedAt,
+              fromCache: true,
+              stale: true,
+            },
+          };
+        }
+        throw new Error(allowance.reason ?? "Provider quota unavailable and no cache present.");
       }
-      throw new Error(allowance.reason ?? "Provider quota unavailable and no cache present.");
     }
 
     return this.cache.dedupe(cacheKey, async () => {
-      this.quota.recordAttempt(cost);
       try {
         const result = await fetcher();
-        this.quota.recordSuccess(result.meta.quota);
+        await this.recordQuotaSuccess(result.meta.quota);
         this.cache.set(cacheKey, result.data, ttlMs);
         return result;
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        this.quota.recordFailure(msg);
+        await this.recordQuotaFailure(msg);
         const stale = this.cache.getStale<T>(cacheKey);
         if (stale) {
           this.logger.warn({ cacheKey, err: msg }, "Returning stale cricket data after provider error");
@@ -177,16 +233,16 @@ export class CricketDataService {
         "currentMatches",
         this.config.liveRefreshMs,
         () =>
-          this.provider.getLiveMatches(() => {
-            const check = this.quota.canRequest(1);
+          this.provider.getLiveMatches(async () => {
+            const check = await this.reserveQuota(1);
             if (!check.allowed) {
               throw new Error(check.reason ?? "Daily quota reserve reached mid-pagination.");
             }
-            this.quota.recordAttempt(1);
             pagesCharged += 1;
           }),
         forceRefresh,
-        0, // Charged accurately per page inside onBeforePage callback.
+        // Every page (including page 1) reserves atomically BEFORE its HTTP request — zero double-reservation.
+        0,
       );
       const summary = await this.sync.persistMatches(result.data);
       const completedAt = new Date().toISOString();
@@ -226,14 +282,14 @@ export class CricketDataService {
         "upcomingMatches",
         this.config.upcomingRefreshMs,
         () =>
-          this.provider.getUpcomingMatches(() => {
-            const check = this.quota.canRequest(1);
+          this.provider.getUpcomingMatches(async () => {
+            const check = await this.reserveQuota(1);
             if (!check.allowed) {
               throw new Error(check.reason ?? "Daily quota reserve reached mid-pagination.");
             }
-            this.quota.recordAttempt(1);
           }),
         forceRefresh,
+        // Every page (including page 1) reserves atomically BEFORE its HTTP request — zero double-reservation.
         0,
       );
       return this.sync.persistMatches(result.data);

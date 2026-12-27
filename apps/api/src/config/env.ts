@@ -57,7 +57,7 @@ const envSchema = z.object({
   CRICKET_API_RESERVE_HITS: z.coerce.number().int().min(0).default(20),
   CRICKET_API_POLLING_ENABLED: z
     .enum(["true", "false"])
-    .default("true")
+    .default("false")
     .transform((v) => v === "true"),
   CRICKET_API_LIVE_REFRESH_MS: z.coerce.number().int().min(60_000).default(900_000),
   CRICKET_API_UPCOMING_REFRESH_MS: z.coerce.number().int().min(300_000).default(21_600_000),

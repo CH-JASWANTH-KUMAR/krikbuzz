@@ -16,6 +16,7 @@ import { CricketDataCacheService } from "./modules/cricket-data/services/cricket
 import { CricketDataQuotaService } from "./modules/cricket-data/services/cricket-data-quota.service.js";
 import { CricketDataSyncService } from "./modules/cricket-data/services/cricket-data-sync.service.js";
 import { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
+import { RedisCricketQuotaStore } from "./modules/cricket-data/services/redis-cricket-quota.store.js";
 import { PostgresUserFollowsStore, type UserFollowsStore } from "./modules/follows/user-follows.js";
 import { LocalEventBus, type RealtimeEventBus } from "./modules/realtime/event-bus.js";
 import { RedisEventBus } from "./modules/realtime/redis-bus.js";
@@ -123,6 +124,15 @@ async function bootstrap(): Promise<void> {
     env.CRICKET_API_RESERVE_HITS,
   );
   const cricketSync = new CricketDataSyncService(repo, undefined, logger);
+  const cricketSharedQuota = aiQuotaRedis
+    ? new RedisCricketQuotaStore(
+        aiQuotaRedis,
+        env.CRICKET_API_PROVIDER,
+        env.CRICKET_API_DAILY_HARD_LIMIT,
+        env.CRICKET_API_RESERVE_HITS,
+        env.APP_ENV ?? env.NODE_ENV,
+      )
+    : undefined;
   const cricketData = new CricketDataService(
     cricketProvider,
     cricketCache,
@@ -136,6 +146,7 @@ async function bootstrap(): Promise<void> {
       liveRefreshMs: env.CRICKET_API_LIVE_REFRESH_MS,
       upcomingRefreshMs: env.CRICKET_API_UPCOMING_REFRESH_MS,
       recentRefreshMs: env.CRICKET_API_RECENT_REFRESH_MS,
+      sharedQuota: cricketSharedQuota,
     },
   );
 

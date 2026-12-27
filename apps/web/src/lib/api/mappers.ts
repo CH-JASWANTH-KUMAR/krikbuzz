@@ -82,7 +82,7 @@ export function mapApiBallToUiBall(ball: ApiBallRecord): BallRecord {
     batter: ball.batterName,
     bowler: ball.bowlerName,
     commentary: ball.commentary ?? fallbackCommentary,
-    isAiGenerated: Boolean(ball.commentary),
+    isAiGenerated: ball.commentaryStatus === "ready" && Boolean(ball.commentary),
     timestamp: ball.createdAt,
   };
 }

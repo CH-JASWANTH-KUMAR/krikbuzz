@@ -110,6 +110,53 @@ export function validateBatchCommentaryResponse(
   return result;
 }
 
+/**
+ * Partial-tolerant batch commentary validator used during live enrichment.
+ * Keeps every valid, unique, non-empty line matching a requested delivery `seq`
+ * and skips malformed/unknown/duplicate items so valid fallback entries remain intact
+ * for any unenriched deliveries.
+ */
+export function validatePartialBatchCommentaryResponse(
+  rawText: string,
+  expectedBalls: readonly PersistedBall[],
+): Map<number, string> | null {
+  const match = rawText.match(/\[[\s\S]*\]/);
+  if (!match) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+
+  if (!Array.isArray(parsed)) return null;
+
+  const expectedSeqs = new Set(expectedBalls.map((b) => b.seq));
+  const result = new Map<number, string>();
+  const duplicateSeqs = new Set<number>();
+
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const seq = (item as { seq?: unknown }).seq;
+    const commentary = (item as { commentary?: unknown }).commentary;
+    if (typeof seq !== "number" || !Number.isInteger(seq)) continue;
+    if (!expectedSeqs.has(seq)) continue;
+    if (duplicateSeqs.has(seq)) continue;
+    if (result.has(seq)) {
+      result.delete(seq);
+      duplicateSeqs.add(seq);
+      continue;
+    }
+    if (typeof commentary !== "string") continue;
+    const cleaned = commentary.trim().replace(/\s+/g, " ").slice(0, 220);
+    if (!cleaned) continue;
+    result.set(seq, cleaned);
+  }
+
+  return result.size > 0 ? result : null;
+}
+
 export interface MatchAskContext {
   matchId: string;
   source: "simulated" | "provider_live" | "manual";
@@ -849,12 +896,15 @@ export class GeminiAiProvider implements AiProvider {
     }
 
     const structured = balls.map((ball) => ({
+      deliveryId: ball.id,
+      matchId: ball.matchId,
+      cycleNumber: ball.cycleNumber ?? 1,
       seq: ball.seq,
       innings: ball.inningsNumber,
       over: ball.overNumber,
       ballInOver: ball.legalBallInOver,
       isLegalDelivery: ball.isLegalDelivery,
-      batter: ball.batterName,
+      striker: ball.batterName,
       bowler: ball.bowlerName,
       runsBatter: ball.runsBatter,
       runsExtras: ball.runsExtras,
@@ -862,19 +912,21 @@ export class GeminiAiProvider implements AiProvider {
       extraType: ball.extraType,
       isWicket: ball.isWicket,
       wicketType: ball.wicketType ?? null,
+      dismissedBatter: ball.dismissedBatter ?? null,
     }));
 
     const response = await this.client.models.generateContent({
       model: this.model,
       contents: [
-        "Write exactly ONE concise cricket commentary sentence for each delivery in the JSON array below.",
-        "Use ONLY the structured facts for each delivery. Do NOT invent player statistics, prior events, partnerships, or extra numbers.",
+        "Write exactly ONE distinct, concise, broadcast-style cricket commentary sentence for each individual delivery in the JSON array below.",
+        "Do NOT combine deliveries into one summary paragraph and do NOT repeat the same commentary line across deliveries.",
+        "Use ONLY the structured facts for each delivery. Never invent a wicket, boundary, player action, score, prior event, partnership, or statistic.",
         'Respond strictly with a JSON array of objects: [{"seq": <number>, "commentary": "<one sentence>"}].',
         `Deliveries: ${JSON.stringify(structured)}`,
       ].join("\n"),
     });
 
-    const validated = validateBatchCommentaryResponse(response.text?.trim() ?? "", balls);
+    const validated = validatePartialBatchCommentaryResponse(response.text?.trim() ?? "", balls);
     if (!validated) {
       throw new Error("Malformed batch commentary response from Gemini.");
     }

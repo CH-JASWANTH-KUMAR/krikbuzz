@@ -156,10 +156,15 @@ export function LiveMatchProvider({
   }, []);
 
   const handleCommentary = React.useCallback((ev: IncomingCommentaryEvent) => {
+    const incomingIsAi = ev.source === "gemini";
+    const nextStatus = incomingIsAi ? "ready" : "fallback";
     setBalls((prev) =>
-      prev.map((b) =>
-        b.seq === ev.seq ? { ...b, commentary: ev.commentary, commentaryStatus: "ready" } : b,
-      ),
+      prev.map((b) => {
+        if (b.seq !== ev.seq) return b;
+        // Never downgrade Gemini AI commentary with a late fallback or duplicate frame.
+        if (b.commentaryStatus === "ready" && !incomingIsAi) return b;
+        return { ...b, commentary: ev.commentary, commentaryStatus: nextStatus };
+      }),
     );
   }, []);
 

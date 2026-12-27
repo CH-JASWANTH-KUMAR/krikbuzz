@@ -38,6 +38,8 @@ export interface IncomingCommentaryEvent {
   matchId: string;
   seq: number;
   commentary: string;
+  source?: "gemini" | "deterministic_fallback";
+  isProvisional?: boolean;
 }
 
 export interface IncomingPredictionLockEvent {

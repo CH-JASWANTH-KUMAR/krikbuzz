@@ -287,6 +287,10 @@ export class DemoMatchSimulator {
       "Ball broadcast",
     );
 
+    // Immediately persist & broadcast provisional deterministic commentary for every delivery
+    // so the feed is never blank or blocked waiting for Gemini.
+    await this.emitImmediateFallback(ball);
+
     const postBalls = [...existingBalls, ball];
     const postScore = deriveInningsScore(postBalls, currentInningsNum, ballCycle);
 
@@ -408,7 +412,7 @@ export class DemoMatchSimulator {
     }
     if (this.commentaryQueue.length >= MAX_COMMENTARY_QUEUE) {
       const dropped = this.commentaryQueue.shift()!;
-      void this.emitFallbackLine(dropped, "queue_capacity");
+      void this.recordFallbackOutcome(dropped, "queue_capacity");
     }
     this.commentaryQueue.push(ball);
 
@@ -444,15 +448,11 @@ export class DemoMatchSimulator {
     }
   }
 
-  private async emitFallbackLine(ball: PersistedBall, reason: string): Promise<void> {
-    this.fallbackCommentaryCount += 1;
-    if (this.options.quotaStore) {
-      await this.options.quotaStore.recordFallback();
-    } else {
-      this.options.quotaManager?.recordFallback();
-    }
+  private async emitImmediateFallback(ball: PersistedBall): Promise<void> {
     const fallbackLine = buildDeterministicBallCommentary(ball);
-    await this.repo.updateBallCommentary(ball.matchId, ball.seq, fallbackLine, "ready").catch(() => {});
+    await this.repo
+      .updateBallCommentary(ball.matchId, ball.seq, fallbackLine, "fallback")
+      .catch(() => {});
     this.hub.broadcastJson(ball.matchId, {
       type: "commentary",
       matchId: ball.matchId,
@@ -460,10 +460,20 @@ export class DemoMatchSimulator {
       cycleNumber: ball.cycleNumber ?? 1,
       commentary: fallbackLine,
       source: "deterministic_fallback",
+      isProvisional: true,
     });
+  }
+
+  private async recordFallbackOutcome(ball: PersistedBall, reason: string): Promise<void> {
+    this.fallbackCommentaryCount += 1;
+    if (this.options.quotaStore) {
+      await this.options.quotaStore.recordFallback();
+    } else {
+      this.options.quotaManager?.recordFallback();
+    }
     this.logger.debug(
       { matchId: ball.matchId, seq: ball.seq, reason, source: "deterministic_fallback" },
-      "Stored deterministic commentary fallback",
+      "Keeping immediate deterministic commentary fallback",
     );
   }
 
@@ -473,7 +483,7 @@ export class DemoMatchSimulator {
     const qs = this.options.quotaStore;
 
     if (!this.ai.isConfigured()) {
-      for (const ball of batch) await this.emitFallbackLine(ball, "ai_not_configured");
+      for (const ball of batch) await this.recordFallbackOutcome(ball, "ai_not_configured");
       return;
     }
 
@@ -481,13 +491,17 @@ export class DemoMatchSimulator {
       // Single atomic Redis reservation per batch (NOT per ball).
       const reservation = await qs.tryReserve("commentary");
       if (!reservation.allowed) {
-        for (const ball of batch) await this.emitFallbackLine(ball, reservation.reason ?? "redis_budget_blocked");
+        for (const ball of batch) {
+          await this.recordFallbackOutcome(ball, reservation.reason ?? "redis_budget_blocked");
+        }
         return;
       }
     } else if (qm) {
       const allowance = qm.canRequest("commentary");
       if (!allowance.allowed) {
-        for (const ball of batch) await this.emitFallbackLine(ball, allowance.reason ?? "budget_blocked");
+        for (const ball of batch) {
+          await this.recordFallbackOutcome(ball, allowance.reason ?? "budget_blocked");
+        }
         return;
       }
     }
@@ -497,7 +511,7 @@ export class DemoMatchSimulator {
         if (!qs) qm?.recordAttempt("commentary");
         let lines: Map<number, string>;
 
-        if (this.ai.generateBallCommentaryBatch && batch.length > 1) {
+        if (this.ai.generateBallCommentaryBatch) {
           const batchResult = await this.ai.generateBallCommentaryBatch(batch);
           lines = batchResult.lines;
         } else {
@@ -511,7 +525,7 @@ export class DemoMatchSimulator {
         for (const ball of batch) {
           const line = lines.get(ball.seq);
           if (!line) {
-            await this.emitFallbackLine(ball, "missing_batch_seq");
+            await this.recordFallbackOutcome(ball, "missing_batch_seq");
             continue;
           }
           this.geminiCommentaryCount += 1;
@@ -523,10 +537,11 @@ export class DemoMatchSimulator {
             cycleNumber: ball.cycleNumber ?? 1,
             commentary: line,
             source: "gemini",
+            isProvisional: false,
           });
         }
         this.logger.info(
-          { batchSize: batch.length, attempt, source: "gemini" },
+          { batchSize: batch.length, enrichedCount: lines.size, attempt, source: "gemini" },
           "Batch commentary generated",
         );
         return;
@@ -543,7 +558,7 @@ export class DemoMatchSimulator {
             { batchSize: batch.length, category: classified.category, status: classified.status, attempt },
             "Batch commentary falling back to deterministic lines",
           );
-          for (const ball of batch) await this.emitFallbackLine(ball, classified.category);
+          for (const ball of batch) await this.recordFallbackOutcome(ball, classified.category);
           return;
         }
         await new Promise((resolve) => setTimeout(resolve, 250 * 2 ** attempt));

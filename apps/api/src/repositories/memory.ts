@@ -192,17 +192,36 @@ export class InMemoryRepository implements KrikbuzzRepository {
     matchId: string,
     seq: number,
     commentary: string,
-    status: "ready" | "failed" = "ready",
+    status: "fallback" | "ready" | "failed" = "ready",
   ): Promise<void> {
     const list = this.balls.get(matchId) ?? [];
     const ball = list.find((b) => b.seq === seq);
-    if (ball && !ball.commentary) {
-      if (status === "failed") {
+    if (!ball) return Promise.resolve();
+
+    if (status === "failed") {
+      if (!ball.commentary) {
         ball.commentaryStatus = "failed";
-      } else {
-        ball.commentary = commentary;
-        ball.commentaryStatus = "ready";
       }
+      return Promise.resolve();
+    }
+
+    if (status === "fallback") {
+      // Never downgrade already-enriched Gemini AI commentary with a fallback line.
+      if (
+        !ball.commentary ||
+        ball.commentaryStatus === "pending" ||
+        ball.commentaryStatus === "failed"
+      ) {
+        ball.commentary = commentary;
+        ball.commentaryStatus = "fallback";
+      }
+      return Promise.resolve();
+    }
+
+    // status === "ready" (Gemini AI): enriches pending, failed, or provisional fallback entries.
+    if (ball.commentaryStatus !== "ready") {
+      ball.commentary = commentary;
+      ball.commentaryStatus = "ready";
     }
     return Promise.resolve();
   }

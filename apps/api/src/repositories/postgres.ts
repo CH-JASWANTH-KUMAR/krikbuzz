@@ -494,7 +494,7 @@ export class DrizzleRepository implements KrikbuzzRepository {
     matchId: string,
     seq: number,
     commentary: string,
-    status: "ready" | "failed" = "ready",
+    status: "fallback" | "ready" | "failed" = "ready",
   ): Promise<void> {
     if (status === "failed") {
       await this.db
@@ -505,11 +505,32 @@ export class DrizzleRepository implements KrikbuzzRepository {
         );
       return;
     }
+
+    if (status === "fallback") {
+      // Never downgrade already-enriched Gemini AI commentary with a fallback line.
+      await this.db
+        .update(balls)
+        .set({ commentary, commentaryStatus: "fallback" })
+        .where(
+          and(
+            eq(balls.matchId, matchId),
+            eq(balls.seq, seq),
+            sql`(${balls.commentary} IS NULL OR ${balls.commentaryStatus} IN ('pending', 'failed'))`,
+          ),
+        );
+      return;
+    }
+
+    // status === "ready" (Gemini AI): enriches pending, failed, or provisional fallback entries.
     await this.db
       .update(balls)
       .set({ commentary, commentaryStatus: "ready" })
       .where(
-        and(eq(balls.matchId, matchId), eq(balls.seq, seq), sql`${balls.commentary} IS NULL`),
+        and(
+          eq(balls.matchId, matchId),
+          eq(balls.seq, seq),
+          sql`${balls.commentaryStatus} <> 'ready'`,
+        ),
       );
   }
 

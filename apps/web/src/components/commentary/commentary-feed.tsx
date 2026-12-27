@@ -37,6 +37,10 @@ function groupByOver(balls: BallRecord[]): OverGroup[] {
       });
     }
   }
+  for (const group of map.values()) {
+    // Always preserve strict descending delivery order regardless of when AI updates arrive.
+    group.balls.sort((a, b) => b.seq - a.seq);
+  }
   return [...map.values()].sort((a, b) => b.overNumber - a.overNumber);
 }
 
@@ -224,6 +228,21 @@ export function CommentaryFeed({
                             NO BALL
                           </span>
                         )}
+                        <span
+                          className={cn(
+                            "rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                            ball.isAiGenerated
+                              ? "border-border bg-surface-selected text-foreground"
+                              : "border-border/70 bg-surface-secondary text-muted-foreground",
+                          )}
+                          title={
+                            ball.isAiGenerated
+                              ? "AI-generated commentary"
+                              : "Immediate deterministic commentary"
+                          }
+                        >
+                          {ball.isAiGenerated ? "AI" : "Live"}
+                        </span>
                         <span className="ml-auto inline-flex items-center gap-2 text-[10px] text-text-subtle tabular-stats">
                           {(ball.isWicket || ball.isBoundary) && (
                             <button

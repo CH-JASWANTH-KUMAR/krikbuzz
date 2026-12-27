@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { validateBatchCommentaryResponse } from "./provider.js";
+import {
+  validateBatchCommentaryResponse,
+  validatePartialBatchCommentaryResponse,
+} from "./provider.js";
 import type { PersistedBall } from "../matches/scoring.js";
 
 function makeBall(seq: number): PersistedBall {
@@ -83,5 +86,28 @@ describe("Phase 8.14 — Batch AI commentary validation", () => {
 
     // Malformed JSON
     expect(validateBatchCommentaryResponse("not json at all", sixBalls)).toBeNull();
+  });
+
+  it("extracts valid unique subset from partial batch responses without corrupting others", () => {
+    const raw = JSON.stringify([
+      { seq: 1, commentary: "Worked solidly into leg side for one." },
+      { seq: 2, commentary: "   " }, // invalid empty -> skipped
+      { seq: 3, commentary: "Duplicate A" },
+      { seq: 3, commentary: "Duplicate B" }, // duplicate seq -> both excluded
+      { seq: 99, commentary: "Unknown ball" }, // unknown -> skipped
+      { seq: 4, commentary: "Driven crisply to the cover boundary." },
+    ]);
+    const partial = validatePartialBatchCommentaryResponse(raw, sixBalls);
+    expect(partial).not.toBeNull();
+    expect(partial?.size).toBe(2);
+    expect(partial?.get(1)).toBe("Worked solidly into leg side for one.");
+    expect(partial?.get(4)).toBe("Driven crisply to the cover boundary.");
+    expect(partial?.has(2)).toBe(false);
+    expect(partial?.has(3)).toBe(false);
+    expect(partial?.has(99)).toBe(false);
+
+    // Completely invalid returns null
+    expect(validatePartialBatchCommentaryResponse("not json", sixBalls)).toBeNull();
+    expect(validatePartialBatchCommentaryResponse("[]", sixBalls)).toBeNull();
   });
 });

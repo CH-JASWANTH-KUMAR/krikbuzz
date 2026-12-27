@@ -105,7 +105,12 @@ export interface KrikbuzzRepository {
   ): Promise<MatchRecord>;
   getBallsSince(matchId: string, sinceSeq: number): Promise<PersistedBall[]>;
   appendDelivery(matchId: string, input: DeliveryInput): Promise<{ ball: PersistedBall; match: MatchRecord }>;
-  updateBallCommentary(matchId: string, seq: number, commentary: string, status?: "ready" | "failed"): Promise<void>;
+  updateBallCommentary(
+    matchId: string,
+    seq: number,
+    commentary: string,
+    status?: "fallback" | "ready" | "failed",
+  ): Promise<void>;
   advanceDemoCycle(matchId: string): Promise<MatchRecord>;
 
   // Innings summaries (G2)

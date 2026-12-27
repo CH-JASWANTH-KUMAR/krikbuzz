@@ -84,7 +84,7 @@ All persistence flows through the `KrikbuzzRepository` interface with two implem
 
 ---
 
-## E. Database Architecture (`packages/database`)
+## E. Data Model & Database Architecture (`packages/database`)
 
 PostgreSQL schema managed via Drizzle ORM and 5 journaled migrations (`packages/database/src/migrations/meta/_journal.json`):
 
@@ -98,6 +98,105 @@ PostgreSQL schema managed via Drizzle ORM and 5 journaled migrations (`packages/
 
 ```mermaid
 erDiagram
+    users {
+        uuid id PK
+        text email UK
+        text password_hash
+        text name
+        user_role role
+        timestamptz created_at
+    }
+    matches {
+        text id PK
+        match_source source
+        text provider
+        text external_match_id
+        text series
+        text format
+        match_status status
+        integer cycle_number
+        integer current_innings
+        integer next_seq
+        jsonb scores_json
+    }
+    innings {
+        uuid id PK
+        text match_id FK
+        integer cycle_number
+        integer innings_number
+        integer runs
+        integer wickets
+        integer legal_balls
+    }
+    balls {
+        uuid id PK
+        text match_id FK
+        integer seq
+        integer cycle_number
+        integer innings_number
+        integer over_number
+        integer legal_ball_in_over
+        text commentary
+        text commentary_status
+    }
+    predictions {
+        uuid id PK
+        text match_id FK
+        uuid user_id FK
+        integer cycle_number
+        integer innings_number
+        integer over_number
+        prediction_bucket bucket
+        prediction_status status
+        integer points_awarded
+    }
+    chat_messages {
+        uuid id PK
+        text match_id FK
+        uuid user_id FK
+        text text
+        moderation_status moderation_status
+        timestamptz created_at
+    }
+    innings_summaries {
+        uuid id PK
+        text match_id FK
+        integer cycle_number
+        integer innings_number
+        text summary
+        jsonb highlights_json
+        text source
+    }
+    simulator_locks {
+        text match_id PK, FK
+        text holder_id
+        timestamptz locked_until
+    }
+    user_follows {
+        uuid id PK
+        uuid user_id FK
+        text kind
+        text entity_id
+        text label
+        timestamptz created_at
+    }
+    cricket_provider_snapshots {
+        uuid id PK
+        text provider
+        text cache_key UK
+        text endpoint
+        jsonb payload_json
+        timestamptz expires_at
+    }
+    cricket_api_quota {
+        uuid id PK
+        text provider
+        text quota_date
+        integer hits_used
+        integer provider_hits_today
+        integer provider_hits_limit
+    }
+
     users ||--o{ predictions : places
     users ||--o{ chat_messages : posts
     users ||--o{ user_follows : saves
@@ -109,12 +208,17 @@ erDiagram
     matches ||--o| simulator_locks : locks
 ```
 
-Key uniqueness guarantees:
-- `balls`: `UNIQUE(match_id, seq)` — prevents duplicate deliveries and anchors in-place commentary updates
-- `matches`: `UNIQUE(provider, external_match_id)` — ensures idempotent CricketData upserts
-- `predictions`: `UNIQUE(user_id, match_id, cycle_number, innings_number, over_number)` — isolates predictions across demo cycles
-- `innings_summaries`: `UNIQUE(match_id, cycle_number, innings_number)`
-- `user_follows`: `UNIQUE(user_id, kind, entity_id)`
+Key unique constraints & indexes:
+- `users`: `users_email_unique_idx` (`UNIQUE(email)`)
+- `matches`: `matches_provider_external_id_unique_idx` (`UNIQUE(provider, external_match_id)`), `matches_source_status_idx` (`source, status`)
+- `innings`: `innings_match_cycle_number_unique_idx` (`UNIQUE(match_id, cycle_number, innings_number)`)
+- `balls`: `balls_match_seq_unique_idx` (`UNIQUE(match_id, seq)`), `balls_match_innings_over_idx`, `balls_match_cycle_innings_over_idx`
+- `predictions`: `predictions_user_match_cycle_innings_over_unique_idx` (`UNIQUE(user_id, match_id, cycle_number, innings_number, over_number)`), `predictions_match_cycle_innings_over_idx`
+- `chat_messages`: `chat_messages_match_created_idx`, `chat_messages_user_created_idx`
+- `innings_summaries`: `innings_summaries_match_cycle_innings_unique_idx` (`UNIQUE(match_id, cycle_number, innings_number)`)
+- `user_follows`: `UNIQUE(user_id, kind, entity_id)`, `user_follows_user_id_idx`, `CHECK (kind IN ('team','player','competition','match'))`
+- `cricket_provider_snapshots`: `cricket_snapshots_cache_key_unique_idx` (`UNIQUE(cache_key)`)
+- `cricket_api_quota`: `cricket_quota_provider_date_unique_idx` (`UNIQUE(provider, quota_date)`)
 
 ---
 
@@ -248,7 +352,62 @@ sequenceDiagram
 
 ---
 
-## K. Deployment & Operations
+## K. Architecture Trade-offs
+
+| Area | Decision Made | Why Chosen | Advantages | Limitations |
+| :--- | :--- | :--- | :--- | :--- |
+| **Persistence** | PostgreSQL via Drizzle ORM (never silent in-memory fallback in prod) | Durable match history, monotonic `seq`, predictions, chat, and follows | Survives restarts; strong relational constraints & unique indexes | Requires managed DB provisioning and journaled migrations |
+| **Coordination & Quotas** | Redis (`ioredis`) with atomic Lua scripts | Shared Pub/Sub, Gemini budget, CricketData rolling 24h budget, and scheduler lease | Prevents multi-instance race conditions and quota overruns | Adds Redis as a required production dependency |
+| **Live Updates** | WebSockets (`ws`) with `since=<seq>` replay instead of HTTP polling | Low-latency ordered delivery fan-out | Single persistent connection per viewer; zero gaps on reconnect | Needs backpressure guards and sticky/PubSub routing at scale |
+| **AI Commentary** | Immediate deterministic `fallback` + async batched Gemini enrichment (`size=6`) | Keep live scoreboard responsive and conserve 500/day free-tier quota | Every ball gets instant commentary; 6× lower API call volume | Not every ball gets Gemini text under continuous high-rate simulation |
+| **Hosting Tier** | Vercel (Web) + Render (API/PG/Redis) | Fast deployment, simple HTTPS/WSS, managed data stores | Low operational overhead | Free/sleep-enabled tiers cannot guarantee 24/7 uninterrupted uptime |
+| **Match Data Sources** | Real CricketData.org fixtures + independent simulated Demo Centre | Honest real data without fragile scraping or empty demos | Clear source separation; live demo works even if external quota hits 0 | Free CricAPI tier (100 hits/day) lags real time and limits `bbbEnabled`/scorecards |
+
+---
+
+## L. Required API Endpoints & Contracts (Exact Preservation)
+
+All HTTP routes verified directly against [apps/api/src/app.ts](./apps/api/src/app.ts) and [docs/architecture/API-CONTRACT.md](./docs/architecture/API-CONTRACT.md):
+
+| Method | Exact Path | Auth / Role | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/health` | Public | Liveness probe (`{ "status": "ok" }`) |
+| `GET` | `/api/ready` | Public | Readiness check (DB / Redis / realtime status) |
+| `POST` | `/api/auth/signup` | Public | Register fan account (`{ email, password, name }` → `{ token, user }`) |
+| `POST` | `/api/auth/login` | Public | Sign in (`{ email, password }` → `{ token, user }`) |
+| `GET` | `/api/matches` | Public | List persisted matches (`provider_live` + `simulated`) with filters & provider status |
+| `GET` | `/api/matches/:id` | Public | Single match detail & capabilities |
+| `GET` | `/api/matches/:id/balls?since=<seq>` | Public | Persisted deliveries with `seq > since` in ascending order (`{ balls }`) |
+| `GET` | `/api/matches/:id/catch-up` | Public | Smart Catch-up summary since a prior sequence number |
+| `GET` | `/api/matches/:id/scorecard` | Public | Cached/on-demand provider scorecard (`10` hits uncached) |
+| `GET` | `/api/matches/:id/summaries` | Public | Persisted AI/deterministic innings summaries |
+| `GET` | `/api/matches/:id/predictions/me` | Bearer (`fan`/`admin`) | Authenticated user's predictions for a match |
+| `POST` | `/api/matches/:id/predictions` | Bearer (`fan`/`admin`) | Submit prediction (`{ innings, over, bucket }`: `0-5`, `6-10`, `11+`) |
+| `GET` | `/api/matches/:id/leaderboard` | Public | Scored predictions leaderboard |
+| `GET` | `/api/matches/:id/chat` | Public | Persisted match chat history |
+| `POST` | `/api/matches/:id/chat` | Bearer (`fan`/`admin`) | Submit moderated chat message (`{ text }`, `5 msgs / 10s`) |
+| `POST` | `/api/matches/:id/reactions` | Bearer (`fan`/`admin`) | Broadcast ephemeral Fan Zone reaction (`20 / 10s`, not persisted) |
+| `POST` | `/api/matches/:id/ask` | Public | Grounded **Ask the Match** Q&A (`{ question }` → `{ answer, source, grounded, evidence }`) |
+| `POST` | `/api/matches/:id/simulate` | Bearer (`admin`) | Admin-only controlled delivery simulation |
+| `GET` | `/api/cricket-data/status` | Public | CricketData quota, backoff, and last-sync diagnostics |
+| `GET` | `/api/cricket-data/coverage` | Public | Competition and format coverage report |
+| `GET` | `/api/admin/ai/status` | Bearer (`admin`) | Shared Gemini quota and circuit-breaker diagnostics |
+| `POST` | `/api/admin/cricket-data/sync` | Bearer (`admin`) | Manual quota-guarded sync (`mode: "live" \| "upcoming" \| "all"`) |
+| `GET` | `/api/push/status` | Bearer (`fan`/`admin`) | Push notification configuration status |
+| `POST` | `/api/push/subscribe` | Bearer (`fan`/`admin`) | Register Web Push subscription |
+| `DELETE` | `/api/push/unsubscribe` | Bearer (`fan`/`admin`) | Remove Web Push subscription |
+| `GET` | `/api/me/follows` | Bearer (`fan`/`admin`) | List authenticated user's followed teams/players/competitions/matches |
+| `POST` | `/api/me/follows` | Bearer (`fan`/`admin`) | Add a follow preference |
+| `DELETE` | `/api/me/follows` | Bearer (`fan`/`admin`) | Remove a follow preference |
+| `PUT` | `/api/me/follows/sync` | Bearer (`fan`/`admin`) | Idempotent guest `localStorage` → PostgreSQL follow merge |
+
+**WebSocket Endpoint:** `GET /ws?matchId=<id>&since=<seq>` (events: `ball`, `commentary`, `chat`, `chat.reaction`, `prediction.lock`, `leaderboard`, `match.state`, `match.snapshot`, `error`).
+
+**Tool / MCP Note:** The runtime Krikbuzz Live application does **not** expose any MCP server or external tool registry.
+
+---
+
+## M. Deployment & Operations
 
 - **Frontend (Vercel):** Static/hybrid Next.js 16 build with `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_WS_URL` (`wss://`), `NEXT_PUBLIC_DEMO_MODE=false`, and `NEXT_PUBLIC_SITE_URL` baked at build time.
 - **API (Render):** Built via `pnpm --filter @krikbuzz/api... build` and started via `pnpm --filter @krikbuzz/api start`. Binds to `process.env.PORT` (fallback `API_PORT` / `4000`). Startup verifies PostgreSQL connectivity and ensures the demo match row exists—it does **not** run migrations on boot.

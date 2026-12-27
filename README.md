@@ -231,6 +231,54 @@ curl -X POST "https://krikbuzz-api-t23j.onrender.com/api/admin/cricket-data/sync
 
 ---
 
+## Test Logins & Account Access
+
+- **No pre-seeded public test credentials or shared admin accounts exist.**
+- All public views (`/`, `/matches`, `/matches/demo`, scorecard, commentary, leaderboard, Ask Match) are accessible **without signing in**.
+- To test authenticated features (predictions, Fan Zone chat, ephemeral reactions, persistent follows), register your own account at [`/signup`](https://krikbuzz-mu-eight.vercel.app/signup). Signup always assigns `role: "fan"`.
+- No personal login, production admin account, database credential, or real user password is published in this repository.
+
+---
+
+## Feature Status Matrix
+
+| Feature | Status | Notes |
+| :--- | :--- | :--- |
+| Live, upcoming & completed match directory (`/matches`) | Implemented | Real fixtures synced from CricketData.org (`source: "provider_live"`), persisted in PostgreSQL with freshness badge |
+| CricketData quota pacing & single-leader scheduler | Implemented | Rolling 24h Redis Lua budget (`100` hard limit, `20` reserved, `80` usable), opt-in polling (`CRICKET_API_POLLING_ENABLED=false` default) |
+| Continuous Demo Match Centre (`/matches/demo`) | Demo/simulated | Independent `DemoMatchSimulator` with fixed 11-player batting order, persistent cycles, monotonic `seq` |
+| WebSocket live updates & reconnect replay | Implemented | `/ws?matchId=<id>&since=<seq>` with replay-to-live state machine, Redis Pub/Sub, backpressure protection |
+| Scorecard (Demo Match) | Demo/simulated | Batting-position-ordered batting/bowling tables derived from persisted simulated deliveries |
+| Provider full batting/bowling scorecard | Partially implemented | On-demand `/api/matches/:id/scorecard` implemented and cached; free CricAPI tier costs 10 hits per uncached fetch and may return partial rows |
+| Ball-by-ball commentary (immediate fallback) | Implemented | Deterministic grounded `Live` line persisted & broadcast immediately on every delivery |
+| Gemini batch commentary enrichment | Implemented | Enriches batches of 6 in place (`AI` badge); bounded by `GEMINI_DAILY_LIMIT` and `GEMINI_INTERACTIVE_RESERVE` |
+| Next-over predictions & leaderboard | Implemented | Run buckets `0-5`, `6-10`, `11+`, over-start locking, exact/adjacent/miss scoring (`10 / 3 / 0`), cycle isolation |
+| Moderated Fan Zone chat & ephemeral reactions | Implemented | Authenticated, persistent chat with fail-closed Gemini moderation (`5 msgs / 10s`), ephemeral reactions (`20 / 10s`) |
+| Ask the Match (grounded Q&A + evidence) | Implemented | Grounded answers with expandable **Why this answer?** evidence links and refusal on unsupported questions |
+| Auth, profiles & persistent follows (`user_follows`) | Implemented | Bearer JWT auth (`fan`/`admin` RBAC) and idempotent guest `localStorage` → PostgreSQL follow sync |
+| Historical Cricsheet matchup lab | Partially implemented | Incremental parser/importer (`import-cricsheet.ts`) implemented; no raw Cricsheet dataset bundled in repo |
+| Background Web Push notifications | Partially implemented | Subscription routes & client preferences exist; real background delivery requires server VAPID keys |
+
+---
+
+## AI Usage & Transparency
+
+### Runtime AI (Google Gemini via `@google/genai`)
+- **What Gemini generates:**
+  1. Contextual chat moderation decisions (fail-closed — messages are rejected/held when Gemini is unavailable).
+  2. Batched ball-by-ball commentary enrichment (`GEMINI_COMMENTARY_BATCH_SIZE=6`).
+  3. Grounded **Ask the Match** answers when quota permits.
+  4. Innings summary highlights on innings completion.
+- **Data sent to Gemini:** Only structured, minimal delivery/match facts (`deliveryId`, `matchId`, `cycleNumber`, `seq`, `innings`, `over`, `ballInOver`, `isLegalDelivery`, `striker`, `bowler`, `runsBatter`, `runsExtras`, `totalRuns`, `extraType`, `isWicket`, `wicketType`, `dismissedBatter`) or the submitted chat text for moderation. **No passwords, JWTs, API keys, emails, or database URLs are sent.**
+- **Deterministic fallback:** Every simulated delivery immediately receives a grounded deterministic `Live` commentary line (`commentary_status = "fallback"`) before Gemini is called. If Gemini is disabled, slow, times out, hits HTTP 429, or returns malformed output, the deterministic line remains intact.
+- **Validation & safeguards:** `validatePartialBatchCommentaryResponse()` maps lines strictly by `seq`, rejects unknown/empty/duplicate sequence IDs, and prevents late fallback writes from overwriting `AI`-enriched rows. **Ask the Match** enforces numeric grounding (`validateNumericGrounding()`) so fabricated statistics are rejected.
+- **Quota protection:** `RedisAiQuotaStore` enforces `GEMINI_DAILY_LIMIT` (`500`) and preserves `GEMINI_INTERACTIVE_RESERVE` (`150`) for moderation and Ask Match before background commentary.
+
+### AI-Assisted Development
+- This repository includes project-level AI engineering rules (`AGENTS.md`) and was developed with AI coding assistance for scaffolding, refactoring, test generation, and documentation review. All runtime features, architecture, and test results are verified directly against the repository source and test suites.
+
+---
+
 ## Known Limitations
 
 - **Hosting & free-tier availability:** Free/sleep-enabled hosting and free API quotas cannot guarantee uninterrupted 24/7 live updates.

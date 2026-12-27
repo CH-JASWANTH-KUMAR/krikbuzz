@@ -182,11 +182,12 @@ function cmdMigrate() {
         { allowFail: true },
       );
       if (check.status === 0 && check.stdout.trim() === "t") {
-        // Ensure incremental SQL migrations (0001, 0002) are applied idempotently.
+        // Ensure incremental SQL migrations (0001–0004) are applied idempotently.
         for (const file of [
           "0001_cricket_data_provider.sql",
           "0002_demo_cycles_and_summaries.sql",
           "0003_provider_scores_json.sql",
+          "0004_user_follows.sql",
         ]) {
           const sqlPath = path.join(ROOT, "packages/database/src/migrations", file);
           if (fs.existsSync(sqlPath)) {

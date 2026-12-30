@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseClient } from "@krikbuzz/database";
-import webPush from "web-push";
+import * as webPush from "web-push";
 import { z } from "zod";
 import type { AppLogger } from "../../utils/logger.js";
 

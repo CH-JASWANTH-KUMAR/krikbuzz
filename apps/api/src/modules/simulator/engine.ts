@@ -8,6 +8,7 @@ import {
 } from "../ai/provider.js";
 import type { AiQuotaManager } from "../ai/quota-manager.js";
 import type { RedisAiQuotaStore } from "../ai/redis-quota-store.js";
+import type { WicketPushService } from "../notifications/push-service.js";
 import {
   deriveInningsScore,
   isInningsComplete,
@@ -74,6 +75,7 @@ export class DemoMatchSimulator {
       quotaManager?: AiQuotaManager;
       quotaStore?: RedisAiQuotaStore;
       commentaryBatchSize?: number;
+      pushService?: WicketPushService;
     } = {},
   ) {}
 
@@ -286,6 +288,26 @@ export class DemoMatchSimulator {
       },
       "Ball broadcast",
     );
+
+    // Non-blocking async Web Push notification strictly for newly persisted wicket deliveries.
+    if (ball.isWicket && this.options.pushService) {
+      void this.options.pushService
+        .notifyWicket({
+          matchId: ball.matchId,
+          seq: ball.seq,
+          batterName: ball.batterName,
+          bowlerName: ball.bowlerName,
+          inningsNumber: ball.inningsNumber,
+          overNumber: ball.overNumber,
+          legalBallInOver: ball.legalBallInOver,
+        })
+        .catch((err: unknown) => {
+          this.logger.warn(
+            { matchId: ball.matchId, seq: ball.seq, err: err instanceof Error ? err.message : String(err) },
+            "Async wicket push notification failed",
+          );
+        });
+    }
 
     // Immediately persist & broadcast provisional deterministic commentary for every delivery
     // so the feed is never blank or blocked waiting for Gemini.

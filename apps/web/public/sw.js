@@ -60,17 +60,40 @@ self.addEventListener("fetch", (event) => {
   }
 });
 
-// Web Push wicket notification handler (Bonus 1).
+// Resolve notification target URL safely to the current origin only.
+function resolveSafeMatchUrl(rawUrl) {
+  const fallback = "/matches/demo";
+  if (typeof rawUrl !== "string" || !rawUrl.trim()) return fallback;
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin !== self.location.origin) return fallback;
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return fallback;
+  }
+}
+
+// Web Push wicket notification handler.
 self.addEventListener("push", (event) => {
-  let payload = { title: "Krikbuzz Live", body: "Wicket fallen!", url: "/matches/demo" };
+  let payload = {
+    title: "Krikbuzz Live",
+    body: "Wicket fallen!",
+    url: "/matches/demo",
+    tag: "krikbuzz-wicket",
+  };
   try {
     if (event.data) {
       const parsed = event.data.json();
-      payload = {
-        title: parsed.title || payload.title,
-        body: parsed.body || payload.body,
-        url: parsed.url || payload.url,
-      };
+      if (parsed && typeof parsed === "object") {
+        const matchId = typeof parsed.matchId === "string" ? parsed.matchId : "demo";
+        const seq = typeof parsed.seq === "number" ? parsed.seq : null;
+        payload = {
+          title: typeof parsed.title === "string" && parsed.title.trim() ? parsed.title : payload.title,
+          body: typeof parsed.body === "string" && parsed.body.trim() ? parsed.body : payload.body,
+          url: resolveSafeMatchUrl(parsed.url),
+          tag: seq !== null ? `wicket-${matchId}-${seq}` : `wicket-${matchId}`,
+        };
+      }
     }
   } catch {
     // Use fallback notification payload.
@@ -81,6 +104,8 @@ self.addEventListener("push", (event) => {
       body: payload.body,
       icon: "/icon-192.png",
       badge: "/icon-192.png",
+      tag: payload.tag,
+      renotify: false,
       data: { url: payload.url },
     }),
   );
@@ -88,6 +113,7 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const targetUrl = (event.notification.data && event.notification.data.url) || "/matches/demo";
+  const rawUrl = event.notification.data && event.notification.data.url;
+  const targetUrl = resolveSafeMatchUrl(rawUrl);
   event.waitUntil(self.clients.openWindow(targetUrl));
 });

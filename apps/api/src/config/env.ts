@@ -62,6 +62,10 @@ const envSchema = z.object({
   CRICKET_API_LIVE_REFRESH_MS: z.coerce.number().int().min(60_000).default(900_000),
   CRICKET_API_UPCOMING_REFRESH_MS: z.coerce.number().int().min(300_000).default(21_600_000),
   CRICKET_API_RECENT_REFRESH_MS: z.coerce.number().int().min(300_000).default(21_600_000),
+  // Optional Web Push VAPID configuration (VAPID_PRIVATE_KEY is strictly server-side).
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;

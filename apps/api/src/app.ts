@@ -986,12 +986,12 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
   );
 
   // Optional Web Push subscription endpoints (never expose VAPID private keys).
-  app.get("/api/push/status", requireAuth, (req: AuthenticatedRequest, res) => {
+  app.get("/api/push/status", requireAuth, async (req: AuthenticatedRequest, res) => {
     const matchId = typeof req.query.matchId === "string" ? req.query.matchId : undefined;
-    res.json(pushService.getPublicStatus(req.user?.sub, matchId));
+    res.json(await pushService.getPublicStatus(req.user?.sub, matchId));
   });
 
-  app.post("/api/push/subscribe", requireAuth, (req: AuthenticatedRequest, res) => {
+  app.post("/api/push/subscribe", requireAuth, async (req: AuthenticatedRequest, res) => {
     const parsed = pushSubscriptionSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
@@ -999,23 +999,31 @@ export function createApp(env: Env, logger: AppLogger, deps: AppDependencies = {
       });
       return;
     }
-    const stored = pushService.subscribe(req.user!.sub, parsed.data);
+    const stored = await pushService.subscribe(req.user!.sub, parsed.data);
     res.status(201).json({
       subscription: { matchId: stored.matchId, createdAt: stored.createdAt },
       configured: pushService.isConfigured(),
     });
   });
 
-  app.delete("/api/push/unsubscribe", requireAuth, (req: AuthenticatedRequest, res) => {
+  app.delete("/api/push/unsubscribe", requireAuth, async (req: AuthenticatedRequest, res) => {
     const parsed = z
       .object({
-        endpoint: z.string().optional(),
-        matchId: z.string().optional(),
+        endpoint: z.string().url().max(2048).optional(),
+        matchId: z.string().min(1).max(128).optional(),
       })
       .safeParse(req.body ?? {});
-    const endpoint = parsed.success ? parsed.data.endpoint : undefined;
-    const matchId = parsed.success ? parsed.data.matchId : undefined;
-    const removed = pushService.unsubscribe(req.user!.sub, endpoint, matchId);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: { code: "VALIDATION_ERROR", message: "Invalid unsubscribe payload." },
+      });
+      return;
+    }
+    const removed = await pushService.unsubscribe(
+      req.user!.sub,
+      parsed.data.endpoint,
+      parsed.data.matchId,
+    );
     res.json({ removed });
   });
 

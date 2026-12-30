@@ -95,6 +95,7 @@ PostgreSQL schema managed via Drizzle ORM and 5 journaled migrations (`packages/
 | `0002_demo_cycles_and_summaries.sql` | `cycle_number` scoping, updated unique indexes, `innings_summaries` |
 | `0003_provider_scores_json.sql` | `matches.scores_json` for normalized aggregate provider scores |
 | `0004_user_follows.sql` | `user_follows` table with `kind` check constraint and `UNIQUE(user_id, kind, entity_id)` |
+| `0005_push_subscriptions.sql` | `push_subscriptions` (`UNIQUE(match_id, endpoint)`) and `push_notification_deliveries` (`UNIQUE(subscription_id, match_id, seq)`) for durable Web Push |
 
 ```mermaid
 erDiagram

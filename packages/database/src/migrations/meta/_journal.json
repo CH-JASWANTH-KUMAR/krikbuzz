@@ -36,6 +36,13 @@
       "when": 1798268760000,
       "tag": "0004_user_follows",
       "breakpoints": false
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798620000000,
+      "tag": "0005_push_subscriptions",
+      "breakpoints": false
     }
   ]
 }

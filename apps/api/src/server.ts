@@ -18,6 +18,11 @@ import { CricketDataSyncService } from "./modules/cricket-data/services/cricket-
 import { CricketDataService } from "./modules/cricket-data/services/cricket-data.service.js";
 import { RedisCricketQuotaStore } from "./modules/cricket-data/services/redis-cricket-quota.store.js";
 import { PostgresUserFollowsStore, type UserFollowsStore } from "./modules/follows/user-follows.js";
+import {
+  PostgresPushSubscriptionStore,
+  WicketPushService,
+  type PushSubscriptionStore,
+} from "./modules/notifications/push-service.js";
 import { LocalEventBus, type RealtimeEventBus } from "./modules/realtime/event-bus.js";
 import { RedisEventBus } from "./modules/realtime/redis-bus.js";
 import { DemoMatchSimulator } from "./modules/simulator/engine.js";
@@ -33,11 +38,13 @@ const logger = createLogger(env.NODE_ENV);
 async function bootstrap(): Promise<void> {
   let repo: KrikbuzzRepository;
   let followsStore: UserFollowsStore | undefined;
+  let pushStore: PushSubscriptionStore | undefined;
 
   if (env.DATABASE_URL) {
     const client = createDatabaseClient(env.DATABASE_URL);
     repo = new DrizzleRepository(client);
     followsStore = new PostgresUserFollowsStore(client.pool);
+    pushStore = new PostgresPushSubscriptionStore(client.pool);
     // Fail fast if PostgreSQL is unreachable — NEVER silently fall back to memory.
     await repo.ensureDemoMatch();
     logger.info("Connected to PostgreSQL via DrizzleRepository");
@@ -150,6 +157,13 @@ async function bootstrap(): Promise<void> {
     },
   );
 
+  const pushService = new WicketPushService(logger, {
+    vapidPublicKey: env.VAPID_PUBLIC_KEY,
+    vapidPrivateKey: env.VAPID_PRIVATE_KEY,
+    vapidSubject: env.VAPID_SUBJECT,
+    store: pushStore,
+  });
+
   const app = createApp(env, logger, {
     repo,
     ai,
@@ -158,6 +172,7 @@ async function bootstrap(): Promise<void> {
     eventBus,
     cricketData,
     followsStore,
+    pushService,
     get hub() {
       return refs.hub;
     },
@@ -178,6 +193,7 @@ async function bootstrap(): Promise<void> {
     quotaManager: aiQuota,
     quotaStore: aiQuotaStore,
     commentaryBatchSize: env.GEMINI_COMMENTARY_BATCH_SIZE,
+    pushService,
   });
   refs.cricketScheduler = new CricketDataScheduler(cricketData, logger, {
     liveMs: env.CRICKET_API_LIVE_REFRESH_MS,

@@ -278,3 +278,49 @@ export const inningsSummaries = pgTable(
     ),
   ],
 );
+
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    matchId: text("match_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("push_subscriptions_match_endpoint_key").on(table.matchId, table.endpoint),
+    index("push_subscriptions_user_match_idx").on(table.userId, table.matchId),
+    index("push_subscriptions_match_idx").on(table.matchId),
+  ],
+);
+
+export const pushNotificationDeliveries = pgTable(
+  "push_notification_deliveries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    subscriptionId: uuid("subscription_id")
+      .notNull()
+      .references(() => pushSubscriptions.id, { onDelete: "cascade" }),
+    matchId: text("match_id").notNull(),
+    seq: integer("seq").notNull(),
+    status: text("status").notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    lastStatusCode: integer("last_status_code"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("push_notification_deliveries_sub_match_seq_key").on(
+      table.subscriptionId,
+      table.matchId,
+      table.seq,
+    ),
+    index("push_notification_deliveries_match_seq_idx").on(table.matchId, table.seq),
+  ],
+);

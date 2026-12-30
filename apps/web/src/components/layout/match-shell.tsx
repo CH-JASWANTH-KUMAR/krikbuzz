@@ -5,6 +5,7 @@ import { AppIcon } from "@/components/icons";
 import { AskMatchPanel } from "@/components/ask-match/ask-match-panel";
 import { FanZoneClient } from "@/components/match/match-route-clients";
 import { MatchHero } from "@/components/match/match-hero";
+import { NotificationPreferences } from "@/components/profile/notification-preferences";
 import { ConnectionIndicator } from "@/components/navigation/connection-indicator";
 import { MatchTabs } from "@/components/navigation/match-tabs";
 import { MobileBottomNav } from "@/components/navigation/mobile-bottom-nav";
@@ -89,6 +90,7 @@ export function MatchShell({
       <div className="grid gap-6 min-[1280px]:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-5">
           <MatchHero match={match} heroRef={heroRef} />
+          {match.id === "demo" && <NotificationPreferences matchId="demo" compact />}
           <MatchTabs matchId={match.id} />
           <div className="pt-1">{children}</div>
         </div>
